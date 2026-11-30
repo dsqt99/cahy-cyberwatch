@@ -1,5 +1,5 @@
 {
-  "name": "Auth & Điều khiển Hệ thống CAHY CyberWatch",
+  "name": "01. Hệ thống - Auth & Điều khiển CAHY CyberWatch",
   "nodes": [
     {
       "parameters": {
@@ -12,7 +12,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-420, -240],
+      "position": [
+        -420,
+        -240
+      ],
       "id": "cahy-auth-webhook-01",
       "name": "Webhook Auth Login",
       "webhookId": "cahy-auth-login-webhook"
@@ -23,7 +26,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-140, -240],
+      "position": [
+        -140,
+        -240
+      ],
       "id": "cahy-auth-verify-code-02",
       "name": "Verify Credentials & RBAC"
     },
@@ -37,7 +43,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, -240],
+      "position": [
+        140,
+        -240
+      ],
       "id": "cahy-auth-respond-03",
       "name": "Respond Auth Login"
     },
@@ -52,7 +61,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-420, 0],
+      "position": [
+        -420,
+        0
+      ],
       "id": "cahy-trigger-collection-04",
       "name": "Webhook Trigger Collection",
       "webhookId": "cahy-trigger-collection-webhook"
@@ -63,7 +75,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-140, 0],
+      "position": [
+        -140,
+        0
+      ],
       "id": "cahy-trigger-code-05",
       "name": "Prepare Scan Dispatch"
     },
@@ -74,7 +89,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 0],
+      "position": [
+        140,
+        0
+      ],
       "id": "cahy-trigger-respond-06",
       "name": "Respond Collection Trigger"
     },
@@ -89,7 +107,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-420, 240],
+      "position": [
+        -420,
+        240
+      ],
       "id": "cahy-trend-webhook-07",
       "name": "Webhook Run Trend Report",
       "webhookId": "cahy-run-trend-report-webhook"
@@ -100,7 +121,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-140, 240],
+      "position": [
+        -140,
+        240
+      ],
       "id": "cahy-trend-code-08",
       "name": "Synthesize & Store Trend Report"
     },
@@ -111,7 +135,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 240],
+      "position": [
+        140,
+        240
+      ],
       "id": "cahy-trend-respond-09",
       "name": "Respond Trend Trigger"
     },
@@ -126,7 +153,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-420, 480],
+      "position": [
+        -420,
+        480
+      ],
       "id": "cahy-shot-file-webhook-10",
       "name": "Webhook Screenshot File",
       "webhookId": "cahy-screenshot-file-webhook"
@@ -137,7 +167,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-140, 480],
+      "position": [
+        -140,
+        480
+      ],
       "id": "cahy-shot-file-code-11",
       "name": "Load Screenshot Binary"
     },
@@ -150,35 +183,102 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 480],
+      "position": [
+        140,
+        480
+      ],
       "id": "cahy-shot-file-respond-12",
       "name": "Respond Screenshot Binary"
     }
   ],
   "connections": {
     "Webhook Auth Login": {
-      "main": [[{ "node": "Verify Credentials & RBAC", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Verify Credentials & RBAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Verify Credentials & RBAC": {
-      "main": [[{ "node": "Respond Auth Login", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Auth Login",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Trigger Collection": {
-      "main": [[{ "node": "Prepare Scan Dispatch", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Prepare Scan Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Prepare Scan Dispatch": {
-      "main": [[{ "node": "Respond Collection Trigger", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Collection Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Run Trend Report": {
-      "main": [[{ "node": "Synthesize & Store Trend Report", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Synthesize & Store Trend Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Synthesize & Store Trend Report": {
-      "main": [[{ "node": "Respond Trend Trigger", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Trend Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Screenshot File": {
-      "main": [[{ "node": "Load Screenshot Binary", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Load Screenshot Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Load Screenshot Binary": {
-      "main": [[{ "node": "Respond Screenshot Binary", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Screenshot Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,

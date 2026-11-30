@@ -3,8 +3,9 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { handle, exportFbCookie, resolveProfileId, outputPath, getStats, resetStats } = require('../src/capture');
-const { createWebhookServer, refreshFbCredential } = require('../src/server');
+const { createWebhookServer } = require('../src/server');
 
 const realFetch = global.fetch;
 const rect = { x: 10, y: -5, sx: 0, sy: 400, w: 600, h: 3000, vw: 1920, vh: 1080, d: 2 };
@@ -181,22 +182,18 @@ test('exports Facebook cookies with c_user & xs and reports missing cookies clea
   assert.match(missing.error, /missing cookies: xs/);
 });
 
-test('HTTP server serves screenshot_*, export_fb_cookie, /screenshots/*, /api/desktop/*, and blocks path traversal', async () => {
+test('HTTP server serves screenshot_*, export_fb_cookie, /screenshots/*, /api/agent/*, and blocks path traversal', async () => {
   mockFetch();
   const srv = createWebhookServer({
     getConfig: () => ({
       foxprofilePort: 8010,
       foxprofileToken: '',
-      foxprofileDir: 'D:\\code\\foxprofile',
-      headed: false,
       webhookHost: '127.0.0.1',
       webhookPort: 0,
-      dashboardPort: 5690,
       screenshotDir: dir,
       defaultProfile: '',
       n8nUrl: 'http://n8n.test',
       n8nApiKey: 'test-api-key',
-      desktopOperatorPasscode: 'CAHY2026',
     }),
     crop: (png) => png,
   });
@@ -207,8 +204,7 @@ test('HTTP server serves screenshot_*, export_fb_cookie, /screenshots/*, /api/de
   mockFetch({ passthroughPort: port });
 
   try {
-    // 1. Báo ver2 style call WITHOUT profile_id -> auto-resolves test-news!
-
+    // 1. News call WITHOUT profile_id -> auto-resolves test-news!
     const shotRes = await fetch(`${base}/webhook/screenshot_news`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -236,63 +232,36 @@ test('HTTP server serves screenshot_*, export_fb_cookie, /screenshots/*, /api/de
     assert.strictEqual(cookieJson.ok, true);
     assert.strictEqual(cookieJson.c_user, '1000999888');
 
-    // 4. Desktop status & n8n API proxy
-    const statusRes = await fetch(`${base}/api/desktop/status`, {
-      headers: { origin: 'http://localhost:5690' },
-    });
-    assert.strictEqual(statusRes.headers.get('access-control-allow-origin'), 'http://localhost:5690');
+    // 4. Agent status & n8n API proxy (uses server-side n8nUrl, ignores client n8nUrl)
+    const statusRes = await fetch(`${base}/api/agent/status`);
     const statusJson = await statusRes.json();
     assert.strictEqual(statusJson.ok, true);
     assert.strictEqual(statusJson.services.foxprofile.online, true);
 
-    const n8nRes = await fetch(`${base}/api/desktop/n8n-api`, {
+    const n8nRes = await fetch(`${base}/api/agent/n8n-api`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ endpoint: '/workflows', method: 'GET' }),
+      body: JSON.stringify({ endpoint: '/workflows', method: 'GET', n8nUrl: 'http://evil.internal' }),
     });
     const n8nJson = await n8nRes.json();
     assert.strictEqual(n8nJson.ok, true);
     assert.strictEqual(n8nJson.data.data[0].name, 'FB ver2');
 
-    // 5. Desktop operator passcode auth
-    const badAuth = await fetch(`${base}/api/desktop/auth-operator`, {
+    // 5. Removed desktop routes return 404
+    const removedAuth = await fetch(`${base}/api/desktop/auth-operator`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ passcode: 'wrong' }),
+      body: '{}',
     });
-    assert.strictEqual(badAuth.status, 401);
-
-    const okAuth = await fetch(`${base}/api/desktop/auth-operator`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ passcode: 'CAHY2026', email: 'admin@cahy.gov.vn' }),
-    });
-    assert.strictEqual(okAuth.status, 200);
-    const okAuthJson = await okAuth.json();
-    assert.strictEqual(okAuthJson.user.role, 'admin');
+    assert.strictEqual(removedAuth.status, 404);
   } finally {
     await new Promise((resolve) => srv.close(resolve));
   }
 });
 
-test('fb-cookie-refresh patches the existing facebookApiBotzvn credential without leaking the cookie', async () => {
-  const calls = mockFetch({
-    n8nReply: { id: 'cred-1', data: [{ id: 'cred-1', type: 'facebookApiBotzvn', name: 'Facebook Credential account' }] },
-  });
-  const res = await refreshFbCredential(
-    { foxprofilePort: 8010, n8nUrl: 'http://n8n.test', n8nApiKey: 'k' },
-    { profile_id: 'test-fb' }
-  );
-  assert.strictEqual(res.ok, true);
-  assert.strictEqual(res.credential_id, 'cred-1');
-  assert.strictEqual(res.created, false);
-  assert.ok(calls.includes('PATCH /api/v1/credentials/cred-1'));
-  assert.ok(!JSON.stringify(res).includes('secret_xs_token'));
-});
-
-test('fb-login open retries navigate, finish stops then saves the session, status shows the result', async () => {
+test('fb-login open retries navigate and finish stops then exports verified FB cookies', async () => {
   const srv = createWebhookServer({
-    getConfig: () => ({ foxprofilePort: 8010, foxprofileToken: '', n8nUrl: 'http://n8n.test', n8nApiKey: 'k', fbCookieProfile: 'test-fb', fbCookieRefreshMinutes: 60, fbSessionUserAgent: 'UA-saved' }),
+    getConfig: () => ({ foxprofilePort: 8010, foxprofileToken: '', n8nUrl: 'http://n8n.test', defaultProfile: 'test-fb' }),
     crop: (png) => png,
   });
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
@@ -300,24 +269,17 @@ test('fb-login open retries navigate, finish stops then saves the session, statu
   const calls = mockFetch({
     starting: 1,
     passthroughPort: srv.address().port,
-    n8nReply: { id: 'cred-1', data: [{ id: 'cred-1', type: 'facebookApiBotzvn', name: 'Facebook Credential account' }] },
   });
   const post = (p) => fetch(`${base}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   try {
-    const open = await post('/api/desktop/fb-login/open');
+    const open = await post('/api/agent/fb-login/open');
     assert.strictEqual(open.status, 200);
     assert.strictEqual(calls.filter((c) => c === 'POST /page/navigate').length, 2);
 
-    const fin = await (await post('/api/desktop/fb-login/finish')).json();
+    const fin = await (await post('/api/agent/fb-login/finish')).json();
     assert.strictEqual(fin.ok, true);
-    assert.strictEqual(fin.user_agent, 'UA-saved'); // evaluate mock returns a non-string, so config UA wins
+    assert.strictEqual(fin.c_user, '1000999888');
     assert.ok(calls.indexOf('POST /stop') < calls.indexOf('GET /profiles/test-fb/cookies'));
-
-    const st = await (await fetch(`${base}/api/desktop/fb-session/status`)).json();
-    assert.strictEqual(st.profile_id, 'test-fb');
-    assert.strictEqual(st.last.ok, true);
-    assert.strictEqual(st.last.c_user, '1000999888');
-    assert.ok(!JSON.stringify(st).includes('secret_xs_token'));
   } finally {
     await new Promise((resolve) => srv.close(resolve));
   }
@@ -336,9 +298,15 @@ test('keep-alive reuses the browser across jobs and cookie export stops it first
   await stopAllSessions();
 });
 
-test('/api/desktop is loopback-only and webhookToken gates /webhook/*', async () => {
+test('/api/agent requires admin JWT when authTokenSecret is set and webhookToken gates /webhook/*', async () => {
+  const secret = 'test-jwt-secret-123';
+  const sign = (role) => {
+    const data = Buffer.from(JSON.stringify({ sub: 'u1', role, exp: Date.now() + 60000 })).toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+    return `${data}.${sig}`;
+  };
   const srv = createWebhookServer({
-    getConfig: () => ({ foxprofilePort: 8010, foxprofileToken: '', webhookToken: 's3cret', screenshotDir: dir }),
+    getConfig: () => ({ foxprofilePort: 8010, foxprofileToken: '', webhookToken: 's3cret', authTokenSecret: secret, screenshotDir: dir }),
     crop: (png) => png,
   });
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
@@ -351,8 +319,12 @@ test('/api/desktop is loopback-only and webhookToken gates /webhook/*', async ()
     assert.strictEqual(withTok.status, 200);
     const health = await fetch(`${base}/webhook/health`);
     assert.strictEqual(health.status, 200);
-    const desktop = await fetch(`${base}/api/desktop/logs`);
-    assert.notStrictEqual(desktop.status, 403); // loopback caller is allowed
+    const unauthAgent = await fetch(`${base}/api/agent/status`);
+    assert.strictEqual(unauthAgent.status, 401);
+    const guestAgent = await fetch(`${base}/api/agent/status`, { headers: { authorization: `Bearer ${sign('guest')}` } });
+    assert.strictEqual(guestAgent.status, 403);
+    const adminAgent = await fetch(`${base}/api/agent/status`, { headers: { authorization: `Bearer ${sign('admin')}` } });
+    assert.strictEqual(adminAgent.status, 200);
   } finally {
     await new Promise((resolve) => srv.close(resolve));
   }

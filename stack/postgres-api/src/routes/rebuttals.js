@@ -1,7 +1,10 @@
-// Rebuttals CRUD routes.
+// Rebuttals CRUD routes (Admin-only).
+const { requireAdmin } = require('../auth');
 const { sendJson, readJsonBody } = require('../http');
 
 async function handleRebuttalsRoutes({ req, res, pathname, pool }) {
+  if (!pathname.startsWith('/api/rebuttals')) return false;
+  if (!requireAdmin(req, res)) return true;
   if (pathname === '/api/rebuttals' && req.method === 'GET') {
     const r = await pool.query('SELECT * FROM rebuttals ORDER BY created_at DESC');
     sendJson(res, 200, { data: r.rows });

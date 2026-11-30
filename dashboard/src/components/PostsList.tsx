@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { LayoutGrid, LayoutList, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -18,8 +26,12 @@ import {
   type ChannelType,
 } from "@/lib/supabase";
 
-const selectClass =
-  "h-9 rounded-md border border-input bg-background px-3 text-sm min-w-0";
+import { cleanArticleSnippet } from "@/components/dashboard/types";
+
+const triggerClass =
+  "h-9 rounded-xl border border-input/80 bg-background/70 backdrop-blur-sm px-3 text-xs font-medium focus:ring-1 focus:ring-primary/40";
+const dropdownContentClass =
+  "rounded-2xl border border-white/80 dark:border-white/15 bg-popover/95 backdrop-blur-2xl shadow-2xl max-h-72";
 const dateText = (value?: string) =>
   value && !Number.isNaN(new Date(value).getTime())
     ? new Date(value).toLocaleString("vi-VN", {
@@ -223,7 +235,7 @@ export default function PostsList({
   ]);
   const totalPages = Math.max(1, Math.ceil(count / size));
   const headline = (post: NewsItem) =>
-    post.content?.trim() || post.summary?.trim() || "Chưa có nội dung";
+    cleanArticleSnippet(post.content) || cleanArticleSnippet(post.summary) || "Chưa có nội dung";
   const sourceLink = (post: NewsItem) =>
     safeUrl(post.link) && (
       <a
@@ -267,95 +279,115 @@ export default function PostsList({
   );
   return (
     <section className="space-y-4" aria-label="Danh sách bài viết">
-      <div className="surface-panel p-4 space-y-3">
-        <label className="block text-sm font-medium">
-          Tìm nội dung, tóm tắt hoặc từ khóa
+      <div className="surface-panel p-4 sm:p-5 space-y-3.5">
+        <div className="relative">
+          <Search
+            className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            strokeWidth={1.75}
+          />
           <Input
-            className="mt-2"
+            aria-label="Tìm nội dung, tóm tắt hoặc từ khóa"
+            className="h-10 pl-10 rounded-xl bg-background/70"
             value={search}
             onChange={(e) => update("search", e.target.value)}
-            placeholder="Nhập từ khóa…"
+            placeholder="Tìm nội dung, tóm tắt hoặc từ khóa…"
           />
-        </label>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            Sắc thái
-            <select
-              className={selectClass}
-              value={sentiment}
-              onChange={(e) => update("sentiment", e.target.value)}
-            >
-              <option value="all">Tất cả sắc thái</option>
-              {["Tích cực", "Trung lập", "Tiêu cực"].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-              <option value="Unknown">Chưa phân loại</option>
-            </select>
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            Nguồn
-            <select
-              className={selectClass}
-              value={source}
-              onChange={(e) => update("source", e.target.value)}
-            >
-              <option value="all">Tất cả nguồn</option>
-              {source !== "all" && !sources.includes(source) && (
-                <option>{source}</option>
-              )}
-              {sources.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            Chủ đề
-            <select
-              className={selectClass}
-              value={topic}
-              onChange={(e) => update("topic", e.target.value)}
-            >
-              <option value="all">Tất cả chủ đề</option>
-              {NEWS_TOPICS.map((t) => (
-                <option value={t.id} key={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            Ngày đăng từ
+          <div className="grid gap-1.5 text-xs text-muted-foreground">
+            <span className="font-medium">Sắc thái</span>
+            <Select value={sentiment} onValueChange={(val) => update("sentiment", val)}>
+              <SelectTrigger aria-label="Lọc theo sắc thái" className={triggerClass}>
+                <SelectValue placeholder="Tất cả sắc thái" />
+              </SelectTrigger>
+              <SelectContent className={dropdownContentClass}>
+                <SelectItem value="all">Tất cả sắc thái</SelectItem>
+                {["Tích cực", "Trung lập", "Tiêu cực"].map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+                <SelectItem value="Unknown">Chưa phân loại</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5 text-xs text-muted-foreground">
+            <span className="font-medium">Nguồn</span>
+            <Select value={source} onValueChange={(val) => update("source", val)}>
+              <SelectTrigger aria-label="Lọc theo nguồn" className={triggerClass}>
+                <SelectValue placeholder="Tất cả nguồn" />
+              </SelectTrigger>
+              <SelectContent className={dropdownContentClass}>
+                <SelectItem value="all">Tất cả nguồn</SelectItem>
+                {source !== "all" && !sources.includes(source) && (
+                  <SelectItem value={source}>{source}</SelectItem>
+                )}
+                {sources.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5 text-xs text-muted-foreground">
+            <span className="font-medium">Chủ đề</span>
+            <Select value={topic} onValueChange={(val) => update("topic", val)}>
+              <SelectTrigger aria-label="Lọc theo chủ đề" className={triggerClass}>
+                <SelectValue placeholder="Tất cả chủ đề" />
+              </SelectTrigger>
+              <SelectContent className={dropdownContentClass}>
+                <SelectItem value="all">Tất cả chủ đề</SelectItem>
+                {NEWS_TOPICS.map((t) => (
+                  <SelectItem value={t.id} key={t.id}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="grid gap-1.5 text-xs text-muted-foreground">
+            <span className="font-medium">Ngày đăng từ</span>
             <Input
               type="date"
               value={start}
               onChange={(e) => update("start", e.target.value)}
+              className="h-9 rounded-xl bg-background/70 text-xs"
             />
           </label>
-          <label className="grid gap-1 text-xs text-muted-foreground">
-            Đến ngày
+          <label className="grid gap-1.5 text-xs text-muted-foreground">
+            <span className="font-medium">Đến ngày</span>
             <Input
               type="date"
               value={end}
               min={start || undefined}
               onChange={(e) => update("end", e.target.value)}
+              className="h-9 rounded-xl bg-background/70 text-xs"
             />
           </label>
         </div>
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={clear}>
+        <div className="flex flex-wrap justify-between items-center gap-2 pt-1 border-t border-border/40">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clear}
+            className="h-8 px-2.5 rounded-xl text-xs text-muted-foreground hover:text-foreground gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
             Xóa bộ lọc
           </Button>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            Sắp xếp theo thu thập
-            <select
-              className={selectClass}
-              value={sort}
-              onChange={(e) => update("sort", e.target.value)}
-            >
-              <option value="newest">Mới nhất trước</option>
-              <option value="oldest">Cũ nhất trước</option>
-            </select>
-          </label>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>Sắp xếp theo thu thập</span>
+            <Select value={sort} onValueChange={(val) => update("sort", val)}>
+              <SelectTrigger aria-label="Sắp xếp theo thu thập" className={`${triggerClass} w-[150px]`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end" className={dropdownContentClass}>
+                <SelectItem value="newest">Mới nhất trước</SelectItem>
+                <SelectItem value="oldest">Cũ nhất trước</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
       {invalidDates && (
@@ -380,41 +412,54 @@ export default function PostsList({
         </div>
       )}
       <div className="flex flex-wrap justify-between items-center gap-3">
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-xs sm:text-sm text-muted-foreground font-medium">
           {loading
             ? "Đang tải bài viết…"
             : `${count.toLocaleString("vi-VN")} bài viết · Kênh ${channel}`}
         </p>
-        <div className="flex items-center gap-2">
-          <label className="text-xs">
-            Số bài/trang{" "}
-            <select
-              className={selectClass}
-              value={size}
-              onChange={(e) => update("size", e.target.value)}
-            >
-              {[20, 50, 100].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <div className="hidden md:flex gap-1">
-            <Button
-              size="sm"
-              variant={view === "table" ? "secondary" : "ghost"}
+        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>Số bài/trang</span>
+            <Select value={String(size)} onValueChange={(val) => update("size", val)}>
+              <SelectTrigger aria-label="Số bài mỗi trang" className={`${triggerClass} w-[76px]`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end" className={dropdownContentClass}>
+                {[20, 50, 100].map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="hidden md:inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-border/50">
+            <button
+              type="button"
               aria-pressed={view === "table"}
               onClick={() => update("view", "table")}
+              className={`h-7 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                view === "table"
+                  ? "bg-white text-foreground shadow-sm border border-black/[0.06] dark:bg-primary/20 dark:text-white dark:border-primary/40"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
+              <LayoutList className="w-3.5 h-3.5" strokeWidth={1.75} />
               Bảng
-            </Button>
-            <Button
-              size="sm"
-              variant={view === "cards" ? "secondary" : "ghost"}
+            </button>
+            <button
+              type="button"
               aria-pressed={view === "cards"}
               onClick={() => update("view", "cards")}
+              className={`h-7 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                view === "cards"
+                  ? "bg-white text-foreground shadow-sm border border-black/[0.06] dark:bg-primary/20 dark:text-white dark:border-primary/40"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
+              <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.75} />
               Thẻ
-            </Button>
+            </button>
           </div>
         </div>
       </div>
@@ -434,23 +479,17 @@ export default function PostsList({
             {view !== "cards" && (
               <div
                 ref={tableScroll}
-                className="hidden md:block surface-panel overflow-auto max-h-[65vh]"
+                className="hidden md:block surface-panel overflow-x-auto"
               >
-                <table className="w-full text-sm min-w-[900px]">
-                  <thead className="sticky top-0 bg-background z-10">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-background/85 backdrop-blur-md z-10">
                     <tr className="border-b text-left text-xs text-muted-foreground">
-                      {[
-                        "Thời gian đăng / thu thập",
-                        "Nội dung",
-                        "Nguồn",
-                        "Sắc thái",
-                        "Tóm tắt",
-                        "Thao tác",
-                      ].map((h) => (
-                        <th key={h} className="p-3 font-medium">
-                          {h}
-                        </th>
-                      ))}
+                      <th className="p-3 font-medium whitespace-nowrap">Thời gian đăng / thu thập</th>
+                      <th className="p-3 font-medium">Nội dung</th>
+                      <th className="p-3 font-medium">Nguồn</th>
+                      <th className="p-3 font-medium whitespace-nowrap">Sắc thái</th>
+                      <th className="p-3 font-medium hidden xl:table-cell">Tóm tắt</th>
+                      <th className="p-3 font-medium whitespace-nowrap">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -484,8 +523,10 @@ export default function PostsList({
                         <td className="p-3">
                           <Sentiment post={post} />
                         </td>
-                        <td className="p-3 whitespace-nowrap text-xs text-muted-foreground">
-                          {post.summary?.trim() ? "Đã có" : "Chưa có"}
+                        <td className="p-3 max-w-xs text-xs text-muted-foreground hidden xl:table-cell">
+                          <span className="line-clamp-2">
+                            {post.summary?.trim() ? cleanArticleSnippet(post.summary) : "Chưa có"}
+                          </span>
                         </td>
                         <td className="p-3">
                           <button

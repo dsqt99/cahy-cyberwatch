@@ -19,7 +19,7 @@ const ParentSourceDonut: React.FC<ParentSourceDonutProps> = ({ data }) => {
   const total = data.reduce((sum, d) => sum + d.count, 0);
 
   return (
-    <div className="surface-panel p-5 space-y-4">
+    <div className="surface-panel p-5 space-y-4 h-full flex flex-col justify-between">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
@@ -30,8 +30,8 @@ const ParentSourceDonut: React.FC<ParentSourceDonutProps> = ({ data }) => {
             Tỷ trọng bài viết theo nhóm nền tảng gốc trong khung thời gian đang chọn
           </p>
         </div>
-        <div className="text-right font-mono tabular-nums">
-          <div className="text-lg font-bold text-foreground">{total}</div>
+        <div className="text-right tabular-nums shrink-0">
+          <div className="text-lg font-bold text-foreground">{total.toLocaleString("vi-VN")}</div>
           <div className="text-[11px] text-muted-foreground">tổng bản ghi</div>
         </div>
       </div>

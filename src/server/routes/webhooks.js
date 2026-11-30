@@ -1,7 +1,7 @@
 // Webhook & screenshot preview routes (/webhook/* and /screenshots/*).
 const fs = require('fs');
 const path = require('path');
-const { handle, exportFbCookie, getStats } = require('../../capture');
+const { handle, exportFbCookie, fetchFbPosts, runFbWarmup, getStats } = require('../../capture');
 const { parseBody, fetchFoxStatus } = require('../http-utils');
 
 async function handleWebhookRoutes(ctx) {
@@ -35,7 +35,7 @@ async function handleWebhookRoutes(ctx) {
         send(200, [
           {
             outputFilePath: [savedPath],
-            previewUrl: `http://127.0.0.1:${cfg.webhookPort}/screenshots/${encodeURI(rel)}`,
+            previewUrl: `/webhook/screenshot-file?path=${encodeURIComponent(rel)}`,
           },
         ]);
         return true;
@@ -69,6 +69,56 @@ async function handleWebhookRoutes(ctx) {
     } catch (err) {
       writeLog(`fail export_fb_cookie ${err.message}`);
       send(500, { ok: false, error: err.message });
+      return true;
+    }
+  }
+
+  // 2b. In-Browser Facebook Feed scraper: /webhook/fb_get_posts (replaces closed-source botzvn node)
+  if (pathname === '/webhook/fb_get_posts') {
+    try {
+      const body = await parseBody(req, url);
+      const result = await fetchFbPosts(body, {
+        api,
+        token: cfg.foxprofileToken,
+        defaultProfile: cfg.defaultProfile || '',
+        autoProfile: true,
+        keepAliveMs: Math.max(60, Number(cfg.browserIdleSeconds ?? 180)) * 1000,
+        jitterMs: [
+          Math.max(0, Number(cfg.captureJitterMinSeconds ?? 4)) * 1000,
+          Math.max(0, Number(cfg.captureJitterMaxSeconds ?? 10)) * 1000,
+        ],
+        maxConcurrent: Number(cfg.maxConcurrentBrowsers ?? 1),
+      });
+      writeLog(`ok fb_get_posts profile=${result.profile_id} type=${result.target_type} count=${result.count}`);
+      send(200, result);
+      return true;
+    } catch (err) {
+      writeLog(`fail fb_get_posts ${err.message}`);
+      send(err.status || 500, { ok: false, error: err.message });
+      return true;
+    }
+  }
+
+  // 2c. Human-like Facebook session warm-up: /webhook/fb_warmup
+  if (pathname === '/webhook/fb_warmup') {
+    try {
+      const body = await parseBody(req, url);
+      const result = await runFbWarmup(body, {
+        api,
+        token: cfg.foxprofileToken,
+        defaultProfile: cfg.defaultProfile || '',
+        autoProfile: true,
+        keepAliveMs: 0,
+        maxConcurrent: Number(cfg.maxConcurrentBrowsers ?? 1),
+      });
+      writeLog(
+        `ok fb_warmup profile=${result.profile_id} scrolls=${result.actions.scrolls} see_more=${result.actions.see_more_clicks} duration=${result.duration_ms}ms`,
+      );
+      send(200, result);
+      return true;
+    } catch (err) {
+      writeLog(`fail fb_warmup ${err.message}`);
+      send(err.status || 500, { ok: false, error: err.message });
       return true;
     }
   }

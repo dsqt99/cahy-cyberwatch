@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { rebuttalsService, createRebuttal, n8nFetch } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/desktopBridge";
+import { getN8nWebhookBaseSync } from "@/lib/api/agent";
 
 const POST_TIMEOUT = 600_000;
 const GET_CONTENT_TIMEOUT = 60_000;

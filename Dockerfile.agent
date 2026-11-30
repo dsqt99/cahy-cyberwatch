@@ -1,0 +1,18 @@
+# Lightweight pure-Node CAHY CyberWatch Capture & In-Browser FB Feed Agent (zero npm deps)
+FROM node:20-alpine
+
+WORKDIR /app
+
+COPY package.json ./
+COPY src ./src
+
+ENV NODE_ENV=production
+ENV WEBHOOK_HOST=0.0.0.0
+ENV WEBHOOK_PORT=5680
+ENV SCREENSHOT_DIR=/screenshots
+ENV ALLOW_DOCKER_INTERNAL=1
+ENV TZ=Asia/Ho_Chi_Minh
+
+EXPOSE 5680
+
+CMD ["node", "src/cli/agent.js"]

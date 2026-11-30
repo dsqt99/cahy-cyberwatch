@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { n8nFetch, onAuthChange } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/desktopBridge";
+import { getN8nWebhookBaseSync } from "@/lib/api/agent";
 import {
   sendChatMessage,
   StatusCallback,
@@ -526,40 +526,50 @@ const AIChatBubble = () => {
 
   return (
     <>
-      {/* Tactical Floating Circular AI Chat Bubble */}
-      {/* Icon-only FAB: the old label pill covered card headers; name lives in title/aria-label */}
-      <div className="fixed bottom-6 right-6 z-50 select-none">
+      {/* Floating Circular AI Chat Widget */}
+      <div className="fixed bottom-5 right-5 lg:bottom-6 lg:right-6 z-50 flex items-center gap-2.5 group">
+        {!isOpen && (
+          <span className="pointer-events-none hidden sm:inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold text-foreground bg-popover/90 backdrop-blur-xl border border-white/75 dark:border-white/15 shadow-lg opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200">
+            Trợ lý AI
+          </span>
+        )}
         <button
-          id="ai-chat-toggle"
           type="button"
-          onClick={() => setIsOpen(!isOpen)}
-          className={`relative w-12 h-12 rounded-full flex items-center justify-center transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95 motion-reduce:transition-none ${
-            isOpen
-              ? "bg-card text-foreground border border-border hover:bg-muted shadow-lg"
-              : "bg-primary text-primary-foreground hover:bg-primary/90 shadow-[0_4px_14px_hsl(var(--primary)/0.35)]"
-          }`}
+          onClick={() => setIsOpen((prev) => !prev)}
           aria-label={isOpen ? "Đóng Trợ lý Phân tích AI" : "Mở Trợ lý Phân tích AI"}
-          title={isOpen ? "Đóng Trợ lý Phân tích AI" : "Mở Trợ lý Phân tích AI"}
+          aria-expanded={isOpen}
+          title={isOpen ? "Đóng Trợ lý AI" : "Trợ lý Phân tích AI"}
+          className={`relative w-14 h-14 rounded-full flex items-center justify-center text-white bg-gradient-to-br from-blue-600 via-primary to-cyan-500 border border-white/40 shadow-[0_14px_34px_-6px_rgba(37,99,235,0.55)] hover:shadow-[0_18px_40px_-6px_rgba(37,99,235,0.7)] hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer ${
+            isOpen ? "" : "ai-widget-float"
+          }`}
         >
-          {isOpen ? (
-            <X className="w-6 h-6 transition-transform duration-200" strokeWidth={2} />
-          ) : (
-            <Bot className="w-6 h-6" strokeWidth={1.75} />
+          {!isOpen && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full bg-primary/40 ai-widget-ring"
+            />
+          )}
+          <span className="relative z-10 flex items-center justify-center transition-transform duration-300">
+            {isOpen ? (
+              <X className="w-6 h-6 rotate-0 transition-transform duration-200" strokeWidth={2} />
+            ) : (
+              <Bot className="w-6 h-6 transition-transform duration-200 group-hover:scale-110" strokeWidth={1.9} />
+            )}
+          </span>
+          {!isOpen && (
+            <span className="absolute top-0.5 right-0.5 z-10 w-3 h-3 rounded-full bg-emerald-400 border-2 border-white dark:border-slate-900 shadow-xs" />
           )}
         </button>
       </div>
 
-      {/* Chat Drawer Panel */}
+      {/* Liquid Glass AI Chat Panel (pop-up above circular widget) */}
+      {isOpen && (
       <div
         ref={chatContainerRef}
-        className={`fixed bottom-24 right-6 z-50 w-[420px] max-w-[calc(100vw-2rem)] transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] origin-bottom-right ${
-          isOpen
-            ? "opacity-100 scale-100 translate-y-0 pointer-events-auto"
-            : "opacity-0 scale-95 translate-y-3 pointer-events-none"
-        }`}
-        style={{ height: "min(620px, calc(100dvh - 7.5rem))" }}
+        className="fixed bottom-[86px] right-5 lg:bottom-[92px] lg:right-6 z-50 w-[420px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-200"
+        style={{ height: "min(600px, calc(100dvh - 7.5rem))" }}
       >
-        <div className="flex flex-col h-full rounded-xl overflow-hidden relative bg-card text-card-foreground border border-border shadow-2xl">
+        <div className="flex flex-col h-full rounded-2xl overflow-hidden relative bg-white/85 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-150 text-card-foreground border border-white/80 dark:border-white/15 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.7)]">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/35 shrink-0">
             <div className="flex items-center gap-2.5">
@@ -778,6 +788,8 @@ const AIChatBubble = () => {
           <div className="shrink-0 p-3 border-t border-border bg-muted/25">
             <div className="flex items-end gap-2 rounded-lg p-1.5 bg-background border border-border focus-within:border-primary">
               <textarea
+                id="ai-chat-input"
+                name="ai-chat-input"
                 ref={inputRef}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
@@ -805,8 +817,29 @@ const AIChatBubble = () => {
           </div>
         </div>
       </div>
+      )}
 
       <style>{`
+        @keyframes aiWidgetFloat {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-5px); }
+        }
+        @keyframes aiWidgetRing {
+          0% { transform: scale(1); opacity: 0.55; }
+          75%, 100% { transform: scale(1.48); opacity: 0; }
+        }
+        .ai-widget-float {
+          animation: aiWidgetFloat 3.4s ease-in-out infinite;
+        }
+        .ai-widget-ring {
+          animation: aiWidgetRing 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .ai-widget-float,
+          .ai-widget-ring {
+            animation: none;
+          }
+        }
         .ai-chat-code {
           background: hsl(var(--muted));
           padding: 1px 5px;

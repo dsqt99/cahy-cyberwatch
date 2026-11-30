@@ -1,5 +1,6 @@
 // Sources, sentiments, and types routes.
 const { PARENT_FB_PHANDONG } = require('../config');
+const { requireAdmin } = require('../auth');
 const { sendJson, readJsonBody } = require('../http');
 
 async function handleSourcesRoutes({ req, res, pathname, q, pool }) {
@@ -38,6 +39,7 @@ async function handleSourcesRoutes({ req, res, pathname, q, pool }) {
   }
 
   if (pathname === '/api/sources' && req.method === 'POST') {
+    if (!requireAdmin(req, res)) return true;
     const body = await readJsonBody(req);
     const r = await pool.query(
       `INSERT INTO sources (name, link, metadata, type_id, parent_id)
@@ -56,6 +58,7 @@ async function handleSourcesRoutes({ req, res, pathname, q, pool }) {
   }
 
   if (pathname.startsWith('/api/sources/') && req.method === 'PATCH') {
+    if (!requireAdmin(req, res)) return true;
     const id = decodeURIComponent(pathname.slice('/api/sources/'.length));
     const body = await readJsonBody(req);
     const sets = ['updated_at = CURRENT_TIMESTAMP'];
@@ -77,6 +80,7 @@ async function handleSourcesRoutes({ req, res, pathname, q, pool }) {
   }
 
   if (pathname.startsWith('/api/sources/') && req.method === 'DELETE') {
+    if (!requireAdmin(req, res)) return true;
     const id = decodeURIComponent(pathname.slice('/api/sources/'.length));
     await pool.query('UPDATE sources SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1', [id]);
     sendJson(res, 200, { ok: true });

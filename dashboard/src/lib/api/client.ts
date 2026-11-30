@@ -1,8 +1,8 @@
-import { isDesktopApp } from '../desktopBridge'
 import type { AuthSessionInfo } from './types'
 
+const rawPgApiUrl = import.meta.env.VITE_POSTGRES_API_URL
 export const POSTGRES_API_URL = (
-  import.meta.env.VITE_POSTGRES_API_URL || 'http://localhost:5434'
+  rawPgApiUrl === undefined ? 'http://localhost:5434' : rawPgApiUrl
 ).replace(/\/+$/, '')
 
 export const POSTGRES_DB_INFO =
@@ -61,6 +61,6 @@ export const n8nFetch = async (url: string, init: RequestInit = {}) => {
   const activeRole = custom?.role || sessionStorage.getItem('userRole')
   if (activeEmail) headers.set('X-CAHY-User', activeEmail)
   if (activeRole) headers.set('X-CAHY-Role', activeRole)
-  headers.set('X-CAHY-Client', isDesktopApp() ? 'CAHY-CyberWatch-Desktop/2.0' : 'CAHY-CyberWatch-Web/2.0')
+  headers.set('X-CAHY-Client', 'CAHY-CyberWatch-Web/2.0')
   return fetch(url, { ...init, headers })
 }

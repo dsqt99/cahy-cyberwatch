@@ -5,9 +5,15 @@ export type ActiveViewId =
   | "alerts"
   | "rebuttals"
   | "workflows"
-  | "sources";
+  | "sources"
+  | "notifications";
 
-export type TimeRangeValue = "day" | "week" | "month" | "year" | "all";
+export type TimeRangeValue = "day" | "week" | "month" | "year" | "all" | "custom";
+
+export interface CustomDateRange {
+  startDate: string; // YYYY-MM-DD
+  endDate: string;   // YYYY-MM-DD
+}
 
 export type SentimentStat = { sentiment: string; count: number };
 export type KeywordStat = { keyword: string; count: number };
@@ -33,6 +39,7 @@ export const TIME_RANGE_LABELS: Record<TimeRangeValue, string> = {
   month: "30 ngày qua",
   year: "365 ngày qua",
   all: "Toàn thời gian",
+  custom: "Tùy chọn ngày",
 };
 
 export const VIEW_META: Record<ActiveViewId, { title: string; subtitle: string }> = {
@@ -64,6 +71,10 @@ export const VIEW_META: Record<ActiveViewId, { title: string; subtitle: string }
     title: "Nguồn tin",
     subtitle: "Trang báo, hội nhóm và kênh giám sát",
   },
+  notifications: {
+    title: "Thông báo",
+    subtitle: "Cấu hình kênh cảnh báo Telegram và Email quản trị",
+  },
 };
 
 export function getSentimentBadgeClass(sentiment?: string): string {
@@ -88,4 +99,13 @@ export function formatDateTimeVi(dateString: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function cleanArticleSnippet(text?: string | null): string {
+  if (!text) return "";
+  return text
+    .replace(/^Tiêu đề:\s*/i, "")
+    .replace(/\s*Nội dung:\s*/i, " — ")
+    .replace(/\s+/g, " ")
+    .trim();
 }

@@ -2,28 +2,23 @@
 
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Calendar, Menu, Moon, RefreshCw, Sun } from "lucide-react";
+import { Menu, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { ChannelType, getStartDate, signOut } from "@/lib/supabase";
+import { ChannelType, getStartDate, onAuthChange, signOut } from "@/lib/supabase";
 import { useAppTheme } from "@/lib/theme";
-import { isDesktopApp } from "@/lib/desktopBridge";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
 import OverviewTab from "@/components/dashboard/OverviewTab";
 import AnalyticsTab from "@/components/dashboard/AnalyticsTab";
-import { ActiveViewId, TimeRangeValue, VIEW_META } from "@/components/dashboard/types";
+import { ActiveViewId, CustomDateRange, TimeRangeValue, VIEW_META } from "@/components/dashboard/types";
+import TimeRangeFilterBar from "@/components/dashboard/TimeRangeFilterBar";
 import PostsList from "@/components/PostsList";
 import ComprehensiveReport from "@/components/AlertReport";
 import SourceManagement from "@/components/SourceManagement";
 import RebuttalManagement from "@/components/RebuttalManagement";
 import WorkflowControlCenter from "@/components/WorkflowControlCenter";
+import NotificationSettings from "@/components/NotificationSettings";
+import NotificationBell from "@/components/dashboard/NotificationBell";
 
 const Index: React.FC = () => {
   const [urlParams] = useSearchParams();
@@ -44,13 +39,34 @@ const Index: React.FC = () => {
       ? requested
       : (localStorage.getItem("current_channel") as ChannelType) || "ANTT";
   });
-  const [timeRange, setTimeRange] = useState<TimeRangeValue>("week");
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>("day");
+  const [customRange, setCustomRange] = useState<CustomDateRange>(() => {
+    const today = new Date();
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayStr = fmt(today);
+    return { startDate: todayStr, endDate: todayStr };
+  });
 
   const navigate = useNavigate();
   const { theme, toggleTheme } = useAppTheme();
-  const userRole = sessionStorage.getItem("userRole");
-  const userEmail = sessionStorage.getItem("userEmail");
-  const inDesktop = isDesktopApp();
+  const [userRole, setUserRole] = useState<string | null>(() => sessionStorage.getItem("userRole"));
+  const [userEmail, setUserEmail] = useState<string | null>(() => sessionStorage.getItem("userEmail"));
+  const isAdmin = userRole === "admin";
+
+  useEffect(() => {
+    const syncAuthUi = () => {
+      const nextRole = sessionStorage.getItem("userRole");
+      setUserRole(nextRole);
+      setUserEmail(sessionStorage.getItem("userEmail"));
+      if (nextRole !== "admin") {
+        setActiveTab((cur) =>
+          cur === "rebuttals" || cur === "workflows" || cur === "sources" || cur === "notifications" ? "overview" : cur
+        );
+      }
+    };
+    return onAuthChange(syncAuthUi);
+  }, []);
 
   const {
     newsData,
@@ -69,7 +85,7 @@ const Index: React.FC = () => {
     sentimentSummary,
     trendPeriodTotals,
     processedPct,
-  } = useDashboardData(channel, timeRange);
+  } = useDashboardData(channel, timeRange, customRange);
 
   useEffect(() => {
     localStorage.setItem("current_channel", channel);
@@ -85,12 +101,15 @@ const Index: React.FC = () => {
 
   const openArticles = (date?: string, sentiment?: string, keyword?: string) => {
     const query = new URLSearchParams({ articles_channel: channel });
-    const start = getStartDate(timeRange);
+    const start = timeRange === "custom" ? null : getStartDate(timeRange);
     const localKey = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     if (date) {
       query.set("articles_start", date);
       query.set("articles_end", date);
+    } else if (timeRange === "custom") {
+      if (customRange.startDate) query.set("articles_start", customRange.startDate);
+      if (customRange.endDate) query.set("articles_end", customRange.endDate);
     } else if (start) {
       query.set("articles_start", localKey(start));
       query.set("articles_end", localKey(new Date()));
@@ -103,10 +122,14 @@ const Index: React.FC = () => {
 
   const handleLogout = async () => {
     await signOut();
-    navigate("/login");
+    setActiveTab("overview");
   };
 
   const selectView = (id: ActiveViewId) => {
+    if (!isAdmin && (id === "rebuttals" || id === "workflows" || id === "sources" || id === "notifications")) {
+      navigate("/login");
+      return;
+    }
     setActiveTab(id);
     setMobileMenuOpen(false);
   };
@@ -124,7 +147,7 @@ const Index: React.FC = () => {
       >
         <DashboardSidebar
           collapsed={sidebarCollapsed}
-          inDesktop={inDesktop}
+          inDesktop={false}
           activeTab={activeTab}
           channel={channel}
           userRole={userRole}
@@ -135,6 +158,7 @@ const Index: React.FC = () => {
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           onCloseMobile={() => setMobileMenuOpen(false)}
           onToggleTheme={toggleTheme}
+          onLogin={() => navigate("/login")}
           onLogout={handleLogout}
         />
       </aside>
@@ -147,7 +171,7 @@ const Index: React.FC = () => {
             <DashboardSidebar
               collapsed={false}
               isMobileDrawer
-              inDesktop={inDesktop}
+              inDesktop={false}
               activeTab={activeTab}
               channel={channel}
               userRole={userRole}
@@ -158,6 +182,7 @@ const Index: React.FC = () => {
               onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
               onCloseMobile={() => setMobileMenuOpen(false)}
               onToggleTheme={toggleTheme}
+              onLogin={() => navigate("/login")}
               onLogout={handleLogout}
             />
           </div>
@@ -165,8 +190,8 @@ const Index: React.FC = () => {
       )}
 
       {/* Primary Workspace Column */}
-      <div className="flex-1 flex flex-col min-w-0 bg-background lg:h-[100dvh] lg:overflow-y-auto lg:rounded-tl-xl lg:border-l lg:border-t lg:border-border">
-        <header className="h-14 sticky top-0 z-20 bg-background/85 backdrop-blur-xl border-b border-border/70 px-4 lg:px-8 flex items-center justify-between gap-4 shrink-0">
+      <div className="flex-1 flex flex-col min-w-0 lg:h-[100dvh] lg:overflow-y-auto">
+        <header className="h-14 sticky top-0 z-20 liquid-chrome border-b border-white/60 dark:border-white/[0.08] px-4 lg:px-8 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-4 min-w-0">
             <button
               type="button"
@@ -186,32 +211,13 @@ const Index: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {showTimeRangeControl && (
-              <Select value={timeRange} onValueChange={(value: TimeRangeValue) => setTimeRange(value)}>
-                <SelectTrigger
-                  aria-label="Khoảng thời gian"
-                  className="h-8 w-[132px] px-2.5 rounded-lg text-xs font-medium bg-card border border-border/80 focus:ring-1 focus:ring-primary/40"
-                >
-                  <Calendar className="w-3.5 h-3.5 mr-1.5 text-muted-foreground shrink-0" strokeWidth={1.75} />
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end" className="rounded-xl border border-border shadow-2xl backdrop-blur-xl bg-popover/95">
-                  <SelectItem value="day">Hôm nay</SelectItem>
-                  <SelectItem value="week">7 ngày qua</SelectItem>
-                  <SelectItem value="month">30 ngày qua</SelectItem>
-                  <SelectItem value="year">1 năm qua</SelectItem>
-                  <SelectItem value="all">Toàn bộ</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-
             <button
               type="button"
               onClick={refreshData}
               disabled={refreshing || loading}
               aria-label="Đồng bộ dữ liệu"
               title="Đồng bộ dữ liệu"
-              className="h-8 px-3 rounded-lg bg-card border border-border/80 inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:bg-muted/70 active:bg-muted transition-colors duration-150 disabled:opacity-50"
+              className="h-8 px-3 rounded-xl liquid-pill inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:brightness-105 tactile-press disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 text-primary ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
@@ -220,20 +226,7 @@ const Index: React.FC = () => {
               <span className="hidden sm:inline">{refreshing ? "Đang đồng bộ" : "Đồng bộ"}</span>
             </button>
 
-            {!inDesktop && (
-              <button
-                type="button"
-                onClick={toggleTheme}
-                title={theme === "dark" ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
-                className="h-9 w-9 rounded-xl flex items-center justify-center bg-card/70 hover:bg-card border border-border/80 text-muted-foreground hover:text-foreground transition-all duration-200 active:scale-95 shadow-2xs"
-              >
-                {theme === "dark" ? (
-                  <Sun className="w-4 h-4 text-amber-400" strokeWidth={1.75} />
-                ) : (
-                  <Moon className="w-4 h-4 text-slate-600" strokeWidth={1.75} />
-                )}
-              </button>
-            )}
+            <NotificationBell isAdmin={isAdmin} onOpenSettings={() => selectView("notifications")} />
           </div>
         </header>
 
@@ -252,9 +245,29 @@ const Index: React.FC = () => {
             </p>
           )}
 
+          {showTimeRangeControl && (
+            <TimeRangeFilterBar
+              timeRange={timeRange}
+              customRange={customRange}
+              onApplyCustomRange={(next) => {
+                setCustomRange(next);
+                setTimeRange("custom");
+              }}
+              onResetToday={() => {
+                const now = new Date();
+                const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+                  now.getDate()
+                ).padStart(2, "0")}`;
+                setCustomRange({ startDate: today, endDate: today });
+                setTimeRange("day");
+              }}
+            />
+          )}
+
           {activeTab === "overview" && (!dataError || lastUpdated) && (
             <OverviewTab
               loading={loading}
+              isAdmin={isAdmin}
               channel={channel}
               timeRange={timeRange}
               stats={stats}
@@ -288,10 +301,11 @@ const Index: React.FC = () => {
             />
           )}
 
-          {activeTab === "alerts" && <ComprehensiveReport channel={channel} />}
-          {activeTab === "rebuttals" && <RebuttalManagement channel={channel} userRole={userRole} />}
-          {activeTab === "workflows" && <WorkflowControlCenter channel={channel} userRole={userRole} />}
-          {activeTab === "sources" && userRole === "admin" && <SourceManagement />}
+          {activeTab === "alerts" && <ComprehensiveReport channel={channel} refreshVersion={refreshVersion} />}
+          {activeTab === "rebuttals" && isAdmin && <RebuttalManagement channel={channel} userRole={userRole} />}
+          {activeTab === "workflows" && isAdmin && <WorkflowControlCenter channel={channel} userRole={userRole} />}
+          {activeTab === "sources" && isAdmin && <SourceManagement />}
+          {activeTab === "notifications" && isAdmin && <NotificationSettings />}
         </main>
       </div>
     </div>

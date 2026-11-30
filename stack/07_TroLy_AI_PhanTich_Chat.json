@@ -1,5 +1,5 @@
 {
-  "name": "Trợ lý AI Phân tích & Lịch sử Chat CyberWatch",
+  "name": "07. Trợ lý AI - Phân tích & Lịch sử Chat CyberWatch",
   "nodes": [
     {
       "parameters": {
@@ -12,7 +12,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-420, -180],
+      "position": [
+        -420,
+        -180
+      ],
       "id": "cahy-chat-comp-wh-01",
       "name": "Webhook Chat Completions",
       "webhookId": "cahy-chat-competitions-wh"
@@ -23,7 +26,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-140, -180],
+      "position": [
+        -140,
+        -180
+      ],
       "id": "cahy-chat-comp-code-02",
       "name": "Run CyberWatch RAG Chat"
     },
@@ -44,7 +50,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, -180],
+      "position": [
+        140,
+        -180
+      ],
       "id": "cahy-chat-comp-resp-03",
       "name": "Respond NDJSON Stream"
     },
@@ -59,7 +68,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-420, 60],
+      "position": [
+        -420,
+        60
+      ],
       "id": "cahy-chat-hist-wh-04",
       "name": "Webhook Get Chat Histories",
       "webhookId": "cahy-chat-histories-wh"
@@ -70,7 +82,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-140, 60],
+      "position": [
+        -140,
+        60
+      ],
       "id": "cahy-chat-hist-code-05",
       "name": "Read Session Messages"
     },
@@ -81,7 +96,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 60],
+      "position": [
+        140,
+        60
+      ],
       "id": "cahy-chat-hist-resp-06",
       "name": "Respond Chat Histories"
     },
@@ -96,7 +114,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-420, 280],
+      "position": [
+        -420,
+        280
+      ],
       "id": "cahy-chat-sess-wh-07",
       "name": "Webhook Get Chat Sessions",
       "webhookId": "cahy-chat-sessions-wh"
@@ -107,7 +128,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-140, 280],
+      "position": [
+        -140,
+        280
+      ],
       "id": "cahy-chat-sess-code-08",
       "name": "List All Chat Sessions"
     },
@@ -118,29 +142,80 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 280],
+      "position": [
+        140,
+        280
+      ],
       "id": "cahy-chat-sess-resp-09",
       "name": "Respond Chat Sessions"
     }
   ],
   "connections": {
     "Webhook Chat Completions": {
-      "main": [[{ "node": "Run CyberWatch RAG Chat", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Run CyberWatch RAG Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Run CyberWatch RAG Chat": {
-      "main": [[{ "node": "Respond NDJSON Stream", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond NDJSON Stream",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Get Chat Histories": {
-      "main": [[{ "node": "Read Session Messages", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Read Session Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Read Session Messages": {
-      "main": [[{ "node": "Respond Chat Histories", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Chat Histories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Get Chat Sessions": {
-      "main": [[{ "node": "List All Chat Sessions", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "List All Chat Sessions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "List All Chat Sessions": {
-      "main": [[{ "node": "Respond Chat Sessions", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Chat Sessions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,

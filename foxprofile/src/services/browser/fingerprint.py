@@ -21,14 +21,140 @@ def fingerprint_path(profile_dir: str) -> str:
     return os.path.join(profile_dir, FINGERPRINT_FILE)
 
 
-def load_or_create(profile_dir: str, os_type: str) -> dict[str, Any]:
+_REGION_DEFAULTS = {
+    "VN": "Hanoi",
+    "US": "California",
+    "GB": "England",
+    "SG": "Singapore",
+    "JP": "Tokyo",
+    "KR": "Seoul",
+}
+
+
+def align_geo(fp: dict[str, Any], timezone: str = "", locale: str = "") -> bool:
+    """Align locale/timezone/country/voices inside a saved Camoufox fingerprint.
+
+    Prevents mismatches where a Vietnam IP/proxy launches with a randomly generated
+    European (e.g. nl-NL / fr-FR / Europe/Berlin) fingerprint. Returns True if modified.
+    """
+    if not timezone and not locale:
+        return False
+
+    before = json.dumps(fp, sort_keys=True)
+
+    if locale:
+        norm_locale = locale.replace("_", "-")
+        parts = norm_locale.split("-")
+        lang = parts[0].lower()
+        country = parts[1].upper() if len(parts) > 1 else ""
+        langs = [norm_locale]
+        if lang and lang not in langs:
+            langs.append(lang)
+        for fallback in ("en-US", "en"):
+            if fallback not in langs:
+                langs.append(fallback)
+
+        nav = fp.get("navigator")
+        if isinstance(nav, dict):
+            nav["language"] = norm_locale
+            nav["languages"] = langs
+
+        fp["languages"] = langs
+
+        headers = fp.get("headers")
+        if isinstance(headers, dict):
+            if lang == "en":
+                al = f"{norm_locale},en;q=0.9"
+            else:
+                al = f"{norm_locale},{lang};q=0.9,en-US;q=0.8,en;q=0.7"
+            headers["accept-language"] = [al]
+
+        intl = fp.get("intl")
+        if isinstance(intl, dict):
+            intl["locale"] = norm_locale
+
+        if country:
+            loc = fp.get("location")
+            if isinstance(loc, dict):
+                loc["country"] = country
+                loc["region"] = _REGION_DEFAULTS.get(country, "")
+
+        voices = fp.get("voices")
+        if isinstance(voices, list):
+            allowed_prefixes = {lang, "en"}
+            filtered = [
+                v
+                for v in voices
+                if isinstance(v, dict)
+                and str(v.get("lang", "")).split("-")[0].lower() in allowed_prefixes
+            ]
+            if filtered:
+                fp["voices"] = filtered
+
+    if timezone:
+        intl = fp.get("intl")
+        if isinstance(intl, dict):
+            intl["timeZone"] = timezone
+
+    # Keep screen/window metrics realistic and aligned with 1920x1080 display (avoids
+    # impossible screen > Xvfb or fractional DPR like 1.935 on Linux containers).
+    screen = fp.get("screen")
+    if isinstance(screen, dict) and (
+        screen.get("width", 0) > 1920 or screen.get("height", 0) > 1080
+    ):
+        screen["width"] = 1920
+        screen["height"] = 1080
+        screen["availWidth"] = 1920
+        screen["availHeight"] = 1040
+        screen["availLeft"] = 0
+        screen["availTop"] = 0
+        win = fp.get("window")
+        if isinstance(win, dict):
+            win["innerWidth"] = 1920
+            win["innerHeight"] = 960
+            win["outerWidth"] = 1920
+            win["outerHeight"] = 1040
+            win["devicePixelRatio"] = 1
+            win["screenX"] = 0
+            win["screenY"] = 0
+        mm = fp.get("matchMedia")
+        if isinstance(mm, dict):
+            sq = mm.get("screenQuery")
+            if isinstance(sq, dict):
+                sq["width"] = 1920
+                sq["height"] = 1080
+            mc = mm.get("mediaCss")
+            if isinstance(mc, dict):
+                mc["device-screen"] = "1920 x 1080"
+
+    return json.dumps(fp, sort_keys=True) != before
+
+
+def load_or_create(
+    profile_dir: str,
+    os_type: str,
+    timezone: str = "",
+    locale: str = "",
+) -> dict[str, Any]:
     """Return the profile's saved fingerprint, generating it on first use."""
     path = pathlib.Path(fingerprint_path(profile_dir))
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if data.get("os") == os_type and isinstance(data.get("fingerprint"), dict):
-                return data["fingerprint"]
+                fp = data["fingerprint"]
+                if align_geo(fp, timezone=timezone, locale=locale):
+                    path.write_text(
+                        json.dumps({"os": os_type, "fingerprint": fp}),
+                        encoding="utf-8",
+                    )
+                    logger.info(
+                        "Aligned fingerprint geo for %s (tz=%s locale=%s)",
+                        profile_dir,
+                        timezone,
+                        locale,
+                    )
+                return fp
             logger.info("Fingerprint OS changed for %s, regenerating", profile_dir)
         except (OSError, ValueError) as e:
             logger.warning("Unreadable fingerprint in %s (%s), regenerating", path, e)
@@ -36,6 +162,7 @@ def load_or_create(profile_dir: str, os_type: str) -> dict[str, Any]:
     from camoufox.fingerprints import generate_fingerprint
 
     fingerprint = generate_fingerprint(os=os_type)
+    align_geo(fingerprint, timezone=timezone, locale=locale)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps({"os": os_type, "fingerprint": fingerprint}),

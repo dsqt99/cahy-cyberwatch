@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -29,6 +29,7 @@ import {
   KeywordStat,
   TIME_RANGE_LABELS,
   TimeRangeValue,
+  cleanArticleSnippet,
   formatDateTimeVi,
   getSentimentBadgeClass,
 } from "./types";
@@ -47,6 +48,7 @@ interface SentimentSummary {
 
 interface OverviewTabProps {
   loading: boolean;
+  isAdmin?: boolean;
   channel: ChannelType;
   timeRange: TimeRangeValue;
   stats: DashboardStats;
@@ -63,6 +65,7 @@ interface OverviewTabProps {
 
 const OverviewTab: React.FC<OverviewTabProps> = ({
   loading,
+  isAdmin = false,
   channel,
   timeRange,
   stats,
@@ -76,6 +79,9 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
   onSetActiveTab,
   onOpenArticles,
 }) => {
+  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
+  const toggleSeries = (name: string) =>
+    setHiddenSeries((prev) => ({ ...prev, [name]: !prev[name] }));
   if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
@@ -129,11 +135,11 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
             label: "Tin tiêu cực",
             value: sentimentSummary.neg,
             icon: AlertTriangle,
-            meta: `${sentimentSummary.negPct.toFixed(1)}% · ${TIME_RANGE_LABELS[timeRange].toLowerCase()}`,
+            meta: `${sentimentSummary.negPct.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% · ${TIME_RANGE_LABELS[timeRange].toLowerCase()}`,
             danger: true,
           },
         ].map(({ label, value, icon: Icon, meta, danger }) => (
-          <div key={label} className="rounded-xl border border-border/70 bg-card p-4 flex flex-col justify-between gap-2.5">
+          <div key={label} className="liquid-card p-4 flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground truncate">{label}</span>
               <Icon
@@ -181,65 +187,83 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                 Toàn bộ
               </Button>
             )}
-            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => onSetActiveTab("workflows")}>
-              <Workflow className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden />
-              Thu thập
-            </Button>
+            {isAdmin && (
+              <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => onSetActiveTab("workflows")}>
+                <Workflow className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden />
+                Thu thập
+              </Button>
+            )}
           </div>
         </section>
       ) : (
         <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          <div className="xl:col-span-8 rounded-xl border border-border/70 bg-card p-5">
+          <div className="xl:col-span-8 surface-panel p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <h2 className="text-sm font-semibold text-foreground">
                 Diễn biến sắc thái
                 <span className="ml-2 text-xs font-normal text-muted-foreground">{TIME_RANGE_LABELS[timeRange]}</span>
               </h2>
-              <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+              <ul className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
                 {[
                   { name: "Tích cực", n: trendPeriodTotals.pos, dot: "bg-emerald-500" },
                   { name: "Trung lập", n: trendPeriodTotals.neu, dot: "bg-slate-400 dark:bg-slate-500" },
                   { name: "Tiêu cực", n: trendPeriodTotals.neg, dot: "bg-rose-500" },
-                ].map(({ name, n, dot }) => (
-                  <li key={name} className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <span className={`w-2 h-2 rounded-sm ${dot}`} aria-hidden />
-                    {name}
-                    <span className="font-medium text-foreground">{n.toLocaleString("vi-VN")}</span>
-                  </li>
-                ))}
+                ].map(({ name, n, dot }) => {
+                  const isHidden = Boolean(hiddenSeries[name]);
+                  return (
+                    <li key={name}>
+                      <button
+                        type="button"
+                        onClick={() => toggleSeries(name)}
+                        title={isHidden ? `Hiện đường ${name}` : `Ẩn đường ${name}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                          isHidden
+                            ? "opacity-45 border-transparent bg-muted/40"
+                            : "border-border/60 bg-background/50 hover:bg-muted/60"
+                        }`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${dot}`} aria-hidden />
+                        <span className="text-muted-foreground">{name}</span>
+                        <span className="font-semibold text-foreground">{n.toLocaleString("vi-VN")}</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 
-            <div className="h-56 w-full pt-1">
+            <div className="h-60 w-full pt-1">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   onClick={(state) => {
                     if (state?.activeLabel) onOpenArticles(String(state.activeLabel));
                   }}
                   data={dailyTrends}
-                  margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                  margin={{ top: 10, right: 10, left: -18, bottom: 0 }}
                 >
                   <defs>
                     <linearGradient id="gradPos" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.32} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#10b981" stopOpacity={0.36} />
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
                     </linearGradient>
                     <linearGradient id="gradNeu" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#64748b" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#64748b" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#94a3b8" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#94a3b8" stopOpacity={0.01} />
                     </linearGradient>
                     <linearGradient id="gradNeg" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                      <stop offset="0%" stopColor="#f43f5e" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border) / 0.6)" />
+                  <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="hsl(var(--border) / 0.45)" />
                   <XAxis
                     tickFormatter={(date) => String(date).slice(5).split("-").reverse().join("/")}
                     dataKey="date"
+                    minTickGap={32}
                     fontSize={11}
                     tickLine={false}
                     axisLine={false}
+                    dy={6}
                     tick={{ fill: "hsl(var(--muted-foreground))" }}
                   />
                   <YAxis
@@ -250,23 +274,38 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                     tick={{ fill: "hsl(var(--muted-foreground))" }}
                   />
                   <RechartsTooltip
+                    cursor={{ stroke: "hsl(var(--primary) / 0.45)", strokeWidth: 1, strokeDasharray: "4 4" }}
                     content={({ active, payload, label }) => {
                       if (active && payload && payload.length) {
-                        const total = payload.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
+                        const visibleItems = payload.filter(
+                          (entry) => String(entry.dataKey) !== "Chưa phân loại" || Number(entry.value) > 0
+                        );
+                        const total = visibleItems.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
+                        const formattedDate = String(label).split("-").reverse().join("/");
                         return (
-                          <div className="bg-popover/95 backdrop-blur-xl text-popover-foreground p-3.5 border border-border/80 rounded-xl shadow-2xl text-xs space-y-2">
-                            <p className="font-mono font-bold text-foreground">Ngày {label}</p>
-                            {payload.map((entry, idx) => (
-                              <div key={idx} className="flex items-center justify-between gap-5 font-mono tabular-nums">
-                                <span style={{ color: entry.color }} className="font-bold">
-                                  {String(entry.dataKey)}
-                                </span>
-                                <span className="font-bold">{entry.value} bài</span>
-                              </div>
-                            ))}
-                            <div className="pt-1.5 border-t border-border flex items-center justify-between gap-5 font-mono font-extrabold tabular-nums">
-                              <span>Tổng số bài</span>
-                              <span className="text-primary">{total} bài</span>
+                          <div className="bg-popover/95 backdrop-blur-xl text-popover-foreground p-3 border border-border/80 rounded-xl shadow-2xl text-xs space-y-2 min-w-[175px]">
+                            <p className="font-semibold text-foreground border-b border-border/50 pb-1.5">
+                              Ngày {formattedDate}
+                            </p>
+                            <div className="space-y-1">
+                              {visibleItems.map((entry, idx) => (
+                                <div key={idx} className="flex items-center justify-between gap-4 tabular-nums">
+                                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                                    <span
+                                      className="w-2 h-2 rounded-full shrink-0"
+                                      style={{ backgroundColor: entry.color }}
+                                    />
+                                    {String(entry.dataKey)}
+                                  </span>
+                                  <span className="font-semibold text-foreground">
+                                    {Number(entry.value || 0).toLocaleString("vi-VN")} bài
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="pt-1.5 border-t border-border/60 flex items-center justify-between gap-4 font-semibold tabular-nums">
+                              <span className="text-muted-foreground">Tổng số bài</span>
+                              <span className="text-primary">{total.toLocaleString("vi-VN")} bài</span>
                             </div>
                           </div>
                         );
@@ -274,16 +313,51 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                       return null;
                     }}
                   />
-                  <Area type="linear" dataKey="Tích cực" stroke="#10b981" strokeWidth={2.5} fillOpacity={0.25} fill="url(#gradPos)" />
-                  <Area type="linear" dataKey="Trung lập" stroke="#64748b" strokeWidth={2.5} fillOpacity={0.25} fill="url(#gradNeu)" />
-                  <Area type="linear" dataKey="Tiêu cực" stroke="#ef4444" strokeWidth={2.5} fillOpacity={0.25} fill="url(#gradNeg)" />
-                  <Area type="linear" dataKey="Chưa phân loại" stroke="#f59e0b" fillOpacity={0.05} fill="#f59e0b" />
+                  {!hiddenSeries["Tích cực"] && (
+                    <Area
+                      type="monotone"
+                      dataKey="Tích cực"
+                      stroke="#10b981"
+                      strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5}
+                      fill="url(#gradPos)"
+                      activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }}
+                    />
+                  )}
+                  {!hiddenSeries["Trung lập"] && (
+                    <Area
+                      type="monotone"
+                      dataKey="Trung lập"
+                      stroke="#94a3b8"
+                      strokeWidth={dailyTrends.length > 90 ? 1.65 : 2.25}
+                      fill="url(#gradNeu)"
+                      activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }}
+                    />
+                  )}
+                  {!hiddenSeries["Tiêu cực"] && (
+                    <Area
+                      type="monotone"
+                      dataKey="Tiêu cực"
+                      stroke="#f43f5e"
+                      strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5}
+                      fill="url(#gradNeg)"
+                      activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }}
+                    />
+                  )}
+                  <Area
+                    type="monotone"
+                    dataKey="Chưa phân loại"
+                    stroke="#f59e0b"
+                    strokeWidth={dailyTrends.length > 90 ? 1.4 : 2}
+                    fillOpacity={0.05}
+                    fill="#f59e0b"
+                    hide={dailyTrends.every((d) => !d["Chưa phân loại"])}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="xl:col-span-4 rounded-xl border border-border/70 bg-card p-5 flex flex-col justify-between gap-4">
+          <div className="xl:col-span-4 surface-panel p-5 flex flex-col justify-between gap-4">
             <div className="space-y-4">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Tỷ trọng sắc thái</h2>
@@ -330,7 +404,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
         <div
           className={`${
             keywordData.length > 0 ? "xl:col-span-7" : "xl:col-span-12"
-          } rounded-xl border border-border/70 bg-card p-5 space-y-3`}
+          } surface-panel p-5 space-y-3`}
         >
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border/60">
             <div className="flex items-baseline gap-2">
@@ -354,10 +428,10 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
           ) : (
             <div className="divide-y divide-border/50">
               {newsData.slice(0, 6).map((item) => {
-                const title =
-                  item.content && item.content.trim()
-                    ? item.content.substring(0, 140) + (item.content.length > 140 ? "..." : "")
-                    : item.summary || "Không có nội dung tóm tắt";
+                const raw = cleanArticleSnippet(item.content) || cleanArticleSnippet(item.summary);
+                const title = raw
+                  ? raw.substring(0, 140) + (raw.length > 140 ? "..." : "")
+                  : "Không có nội dung tóm tắt";
                 const sName = item.sentiment?.name || "Chưa phân loại";
 
                 return (
@@ -403,7 +477,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
         </div>
 
         {keywordData.length > 0 && (
-          <div className="xl:col-span-5 rounded-xl border border-border/70 bg-card p-5 space-y-3">
+          <div className="xl:col-span-5 surface-panel p-5 space-y-3">
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border/60">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Từ khóa nổi bật</h2>

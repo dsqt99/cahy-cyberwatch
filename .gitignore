@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 dist/
 # local config holds tokens, API keys and passcode
 config.json
@@ -11,6 +11,7 @@ screenshots/
 !.env.example
 
 # FoxProfile runtime: venv, browser profiles with login cookies, logs
+data/
 foxprofile/.venv/
 foxprofile/camoufox_data/
 foxprofile/profiles.json

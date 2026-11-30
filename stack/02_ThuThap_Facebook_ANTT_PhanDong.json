@@ -1,6 +1,6 @@
 {
   "id": "wsiHEMPNwwDuyIcz",
-  "name": "Theo dõi tin tức Facebook",
+  "name": "02. Thu thập - Facebook (ANTT & Phản động - Xoay vòng 1 FB)",
   "description": null,
   "active": false,
   "activeVersionId": null,
@@ -25,9 +25,8 @@
         "rule": {
           "interval": [
             {
-              "field": "hours",
-              "hoursInterval": 2,
-              "triggerAtMinute": 1
+              "field": "cronExpression",
+              "expression": "5 6-23 * * *"
             }
           ]
         }
@@ -94,109 +93,6 @@
       }
     },
     {
-      "id": "6d16e5d3-b4ec-4473-9f80-4e1f0785a28d",
-      "name": "Get Page Posts",
-      "type": "n8n-nodes-social-facebook.facebookPage",
-      "typeVersion": 1,
-      "onError": "continueErrorOutput",
-      "position": [
-        -5232,
-        464
-      ],
-      "parameters": {
-        "resource": "page",
-        "operation": "getPagePosts",
-        "pageId": "={{ $json.metadata.page_id }}",
-        "limit": 20,
-        "since": "={{ $now.minus(3, 'hours') }}",
-        "until": "={{ $now }}"
-      },
-      "credentials": {
-        "facebookApiBotzvn": {
-          "id": "tPgPYZZTZmcBUk9S",
-          "name": "Facebook Credential account"
-        }
-      }
-    },
-    {
-      "id": "ad9d7184-bae9-43e0-bb8f-7a7ed7b181eb",
-      "name": "Get Group Posts",
-      "type": "n8n-nodes-social-facebook.facebookPage",
-      "typeVersion": 1,
-      "onError": "continueErrorOutput",
-      "position": [
-        -5232,
-        784
-      ],
-      "parameters": {
-        "resource": "group",
-        "groupId": "={{ $json.metadata.page_id }}",
-        "limit": 20,
-        "since": "={{ $now.minus(3, 'hours') }}",
-        "until": "={{ $now }}"
-      },
-      "credentials": {
-        "facebookApiBotzvn": {
-          "id": "tPgPYZZTZmcBUk9S",
-          "name": "Facebook Credential account"
-        }
-      }
-    },
-    {
-      "id": "5ad624eb-341b-450f-8e3a-66c069824eed",
-      "name": "Get User Posts",
-      "type": "n8n-nodes-social-facebook.facebookPage",
-      "typeVersion": 1,
-      "onError": "continueErrorOutput",
-      "position": [
-        -5232,
-        1056
-      ],
-      "parameters": {
-        "resource": "user",
-        "operation": "getUserPosts",
-        "userId": "={{ $json.metadata.page_id }}",
-        "limit": 20,
-        "since": "={{ $now.minus(3, 'hours') }}",
-        "until": "={{ $now }}"
-      },
-      "credentials": {
-        "facebookApiBotzvn": {
-          "id": "tPgPYZZTZmcBUk9S",
-          "name": "Facebook Credential account"
-        }
-      }
-    },
-    {
-      "id": "510bc826-7f8d-4cdf-a3cd-cb4b7f936ce9",
-      "name": "Analyze image",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1.8,
-      "onError": "continueErrorOutput",
-      "position": [
-        -3008,
-        384
-      ],
-      "parameters": {
-        "resource": "image",
-        "operation": "analyze",
-        "modelId": {
-          "__rl": true,
-          "mode": "list",
-          "value": "gpt-4o-mini"
-        },
-        "text": "Đây là ảnh được đăng trong 1 nhóm tin tức. Mô  tả tin tức trong ảnh",
-        "imageUrls": "=https://n8n.anm05.com/screenshots/facebook_hungyen/{{ $('screenshot1').item.json.outputFilePath[0].split(\"\\\\\").last() }}",
-        "options": {}
-      },
-      "credentials": {
-        "openAiApi": {
-          "id": "36lKkzixUTg7ZoLf",
-          "name": "OpenAi account"
-        }
-      }
-    },
-    {
       "id": "ed0508de-c500-48a1-98f9-f931cc3fbf06",
       "name": "posts",
       "type": "n8n-nodes-base.code",
@@ -208,7 +104,7 @@
         448
       ],
       "parameters": {
-        "jsCode": "const posts = $input.first().json.posts.data;\nconst pageInfo = $('Url').first().json;\n\nreturn posts.map(post => ({\n  json: {\n    post: post,\n    page_info: pageInfo\n  }\n}));"
+        "jsCode": "const posts = $input.first().json.posts?.data || [];\nconst pageInfo = $('Url').first().json;\nreturn posts.map(post => ({ json: { post, page_info: pageInfo } }));"
       }
     },
     {
@@ -255,72 +151,9 @@
       }
     },
     {
-      "id": "d7da1cc5-2fd7-41b7-a3aa-c6be45af5e4a",
-      "name": "posts1",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "alwaysOutputData": true,
-      "onError": "continueRegularOutput",
-      "position": [
-        -4928,
-        768
-      ],
-      "parameters": {
-        "jsCode": "const posts = $input.first().json.posts.data;\nconst pageInfo = $('Url').first().json;\n\nreturn posts.map(post => ({\n  json: {\n    post: post,\n    page_info: pageInfo\n  }\n}));"
-      }
-    },
-    {
-      "id": "fc4bc225-db73-4030-9e0d-b6e93932439f",
-      "name": "posts2",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "alwaysOutputData": true,
-      "onError": "continueRegularOutput",
-      "position": [
-        -4944,
-        1040
-      ],
-      "parameters": {
-        "jsCode": "const posts = $input.first().json.posts.data;\nconst pageInfo = $('Url').first().json;\n\nreturn posts.map(post => ({\n  json: {\n    post: post,\n    page_info: pageInfo\n  }\n}));"
-      }
-    },
-    {
-      "id": "ff3be08a-fd1e-47a0-a68a-87c61685e364",
-      "name": "screenshot1",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "onError": "continueErrorOutput",
-      "position": [
-        -3808,
-        224
-      ],
-      "parameters": {
-        "url": "http://127.0.0.1:5678/webhook/screenshot_fb",
-        "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "url",
-              "value": "=https://www.facebook.com/{{ $('Post Info').item.json.post.id }}"
-            },
-            {
-              "name": "profile_id",
-              "value": "fb-hungyen-main"
-            },
-            {
-              "name": "source",
-              "value": "hungyen"
-            }
-          ]
-        },
-        "options": {}
-      }
-    },
-    {
       "id": "c9fd35e4-898d-4b18-87a1-91c41dea51ee",
       "name": "Wait",
       "webhookId": "458229fa-7239-4941-a2f8-97d816bde3ed",
-      "disabled": true,
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
       "position": [
@@ -328,8 +161,8 @@
         496
       ],
       "parameters": {
-        "amount": "={{ (Math.random()*3).floor() + 1 }}",
-        "unit": "minutes"
+        "amount": "={{ Math.floor(Math.random() * 45) + 45 }}",
+        "unit": "seconds"
       }
     },
     {
@@ -343,7 +176,8 @@
         224
       ],
       "parameters": {
-        "amount": "={{ (Math.random()*5).floor() + 1 }}"
+        "amount": "={{ Math.floor(Math.random() * 4) + 2 }}",
+        "unit": "seconds"
       }
     },
     {
@@ -380,9 +214,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO news (source_id, content, link, publish_date, sentiment_id, summary, keywords, screenshot, channel) VALUES ($1::uuid, $2, $3, COALESCE(NULLIF($4, '')::timestamp, CURRENT_TIMESTAMP), $5::uuid, $6, $7, $8, 'ANTT') RETURNING *",
+        "query": "INSERT INTO news (source_id, content, link, publish_date, sentiment_id, summary, keywords, screenshot, channel) VALUES ($1::uuid, $2, $3, COALESCE(NULLIF($4, '')::timestamp, CURRENT_TIMESTAMP), $5::uuid, $6, $7, '', $8) RETURNING *",
         "options": {
-          "queryReplacement": "={{ [ $('Post Info').first().json.page_info.id, $('Post Info').first().json.post.message, `${$('Post Info').item.json.page_info.link}/posts/${$('Post Info').item.json.post.id.split('_').last()}`, String($('Post Info').first().json.post.created_time.toDateTime().toLocal()), $('get_sentimentId').item.json.id, $('OpenAI').item.json.message.content.summary, $('OpenAI').item.json.message.content.keywords.join(', '), $('screenshot1').item.json.outputFilePath?.length > 0 ? `http://localhost:5678/webhook/screenshot-file?path=${$('screenshot1').item.json.outputFilePath[0].split(/[/\\\\]/).slice(-2).join('/')}` : '' ] }}"
+          "queryReplacement": "={{ [ $('Post Info').first().json.page_info.id, $('Post Info').first().json.post.message || '', $('Post Info').item.json.post.permalink_url || `${$('Post Info').item.json.page_info.link}/posts/${String($('Post Info').item.json.post.id).split('_').last()}`, String($('Post Info').first().json.post.created_time.toDateTime().toLocal()), $('get_sentimentId').item.json.id, $('output').item.json.output?.message?.content?.summary || '', ($('output').item.json.output?.message?.content?.keywords || []).join(', '), $('Post Info').first().json.page_info.channel || 'ANTT' ] }}"
         }
       },
       "credentials": {
@@ -394,7 +228,7 @@
     },
     {
       "id": "a258dd94-6ac4-42a4-b00d-0a2994d5b439",
-      "name": "Get many rows",
+      "name": "Get Sources (Round-Robin)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "retryOnFail": true,
@@ -406,8 +240,10 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM sources WHERE deleted_at IS NULL AND parent_id = 'c315ac35-4378-43b8-8cb1-3885034cc929'::uuid",
-        "options": {}
+        "query": "SELECT\n  s.*,\n  CASE\n    WHEN s.parent_id = 'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid THEN 'PhanDong'\n    ELSE 'ANTT'\n  END AS channel\nFROM sources s\nWHERE s.deleted_at IS NULL\n  AND s.parent_id IN (\n    'c315ac35-4378-43b8-8cb1-3885034cc929'::uuid,\n    'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid\n  )\n  AND ($2::boolean = false OR COALESCE(s.link, '') NOT ILIKE '%/groups/%')\nORDER BY COALESCE(s.updated_at, s.created_at) ASC\nLIMIT $1::int",
+        "options": {
+          "queryReplacement": "={{ [ Math.min(20, Math.max(1, Number($env.FB_BATCH_LIMIT || 5))), String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true' ] }}"
+        }
       },
       "credentials": {
         "postgres": {
@@ -438,185 +274,6 @@
         "postgres": {
           "id": "cahyPostgresDb01",
           "name": "PostgreSQL CAHY CyberWatch"
-        }
-      }
-    },
-    {
-      "id": "f1acba04-e104-4ca7-90ea-39bc478ae43d",
-      "name": "analyze",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.3,
-      "retryOnFail": true,
-      "onError": "continueErrorOutput",
-      "position": [
-        -3328,
-        208
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "https://vllm.anm05.com/v1/chat/completions",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "=Bearer {{ $env.OPENAI_API_KEY }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\n  \"model\": \"qwen-3.6-35b-a3b\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": [\n        {\n          \"type\": \"text\",\n          \"text\": {{ $('prompt').item.json.system_prompt.toJsonString() }}\n        }\n      ]\n    },\n    {\n      \"role\": \"user\",\n      \"content\": [\n        {\n          \"type\": \"text\",\n          \"text\": {{ ($('prompt').item.json.user_query + \"\\n\\nLink ảnh chụp màn hình bên dưới:\").toJsonString() }} \n        },\n        {\n          \"type\": \"image_url\",\n          \"image_url\": {\n            \"url\": \"https://n8n.anm05.com/screenshots/facebook_hungyen/{{ $('screenshot1').item.json.outputFilePath[0].split(\"\\\\\").last() }}\"\n          }\n        }\n      ]\n    }\n  ]\n}",
-        "options": {
-          "redirect": {
-            "redirect": {}
-          }
-        }
-      }
-    },
-    {
-      "id": "110b046d-521d-4e63-b65a-1fdfc8255d11",
-      "name": "Switch",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3.2,
-      "position": [
-        -5552,
-        480
-      ],
-      "parameters": {
-        "rules": {
-          "values": [
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "leftValue": "={{ $json.type_id }}",
-                    "rightValue": "dd716c65-cabd-4e0e-8f6a-11f8e0f35302",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    },
-                    "id": "33547b52-2d5c-47fc-b48d-b79e32f73653"
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "page"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "3b3c7a4b-ca58-4226-90c4-9aa10f6a2ee9",
-                    "leftValue": "={{ $json.type_id }}",
-                    "rightValue": "52a72140-6a6c-42d3-adb9-c02d4cc75869",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals",
-                      "name": "filter.operator.equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "group"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "b5fae3dc-b787-4679-8f2c-8b864b0fb1d3",
-                    "leftValue": "={{ $json.type_id }}",
-                    "rightValue": "172aaede-93c7-441e-8454-0548de2c92c1",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals",
-                      "name": "filter.operator.equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "person"
-            }
-          ]
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "b7668cb9-122b-4aab-b3bb-b3955e629a38",
-      "name": "OpenAI",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "onError": "continueErrorOutput",
-      "position": [
-        -2816,
-        144
-      ],
-      "parameters": {
-        "jsCode": "const output = $input.first().json.choices[0].message.content;\n\nconst cleanOutput = output\n  .replace(/^```json\\s*/i, \"\")\n  .replace(/\\s*```$/, \"\")\n  .trim();\n\nconst outputCleaned = JSON.parse(cleanOutput);\n\nreturn [\n  {\n    json: {\n      message: {\n        content: outputCleaned,\n      },\n    },\n  },\n];"
-      }
-    },
-    {
-      "id": "e6eea2c4-a154-41b8-b5e2-f312f0e551af",
-      "name": "OpenAI1",
-      "notesInFlow": false,
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1.8,
-      "alwaysOutputData": false,
-      "retryOnFail": true,
-      "onError": "continueErrorOutput",
-      "position": [
-        -2768,
-        384
-      ],
-      "parameters": {
-        "modelId": {
-          "__rl": true,
-          "value": "gpt-5.4-mini",
-          "mode": "list",
-          "cachedResultName": "GPT-5.4-MINI"
-        },
-        "messages": {
-          "values": [
-            {
-              "content": "={{ $('prompt').item.json.system_prompt }}",
-              "role": "system"
-            },
-            {
-              "content": "=Nội dung bài viết:\n{{ $('Post Info').first().json.post.message }}\n\nNội dung ảnh chụp màn hình tin:\n{{ $json.content || \"\" }}"
-            }
-          ]
-        },
-        "jsonOutput": true,
-        "options": {}
-      },
-      "credentials": {
-        "openAiApi": {
-          "id": "36lKkzixUTg7ZoLf",
-          "name": "OpenAi account"
         }
       }
     },
@@ -763,40 +420,6 @@
       }
     },
     {
-      "id": "2ba6bd12-77ad-4bb9-8388-56e6976c978a",
-      "name": "If2",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.3,
-      "position": [
-        -3584,
-        224
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 3
-          },
-          "conditions": [
-            {
-              "id": "84639245-b143-43be-9133-b5054efa3ccd",
-              "leftValue": "={{ $json.outputFilePath }}",
-              "rightValue": 0,
-              "operator": {
-                "type": "array",
-                "operation": "lengthGt",
-                "rightType": "number"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
       "id": "fe87040e-f9d8-41de-997c-bdf329c7b6ef",
       "name": "output",
       "type": "n8n-nodes-base.set",
@@ -882,6 +505,136 @@
         },
         "options": {}
       }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE sources SET updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ [ $('Url').item.json.id ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        -140,
+        260
+      ],
+      "id": "mark-source-scanned-fb-01",
+      "name": "Mark Source Scanned",
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://cahy_agent:5680/webhook/fb_get_posts",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $('Url').item.json.link }}"
+            },
+            {
+              "name": "profile_id",
+              "value": "={{ $env.FB_CRAWL_PROFILE || 'fb-public-anon' }}"
+            },
+            {
+              "name": "allow_anonymous",
+              "value": "={{ String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true' }}"
+            },
+            {
+              "name": "limit",
+              "value": "15"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cahy-token",
+              "value": "={{ $env.WEBHOOK_TOKEN || '' }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        120,
+        260
+      ],
+      "id": "fetch-fb-posts-inbrowser-01",
+      "name": "Fetch FB Posts (:5680)",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 1200) }}",
+        "unit": "seconds"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -6632,
+        640
+      ],
+      "id": "6d24861c-c023-4f0e-9dc9-6f699960777b",
+      "name": "Trễ ngẫu nhiên đầu lượt (0-20 phút)",
+      "webhookId": "7c8fd09d-fd66-4c40-8253-3d4dff887f0f",
+      "notes": "Lệch giờ ngẫu nhiên để lịch quét không đều đúng phút mỗi giờ (giảm dấu hiệu bot)."
+    },
+    {
+      "id": "fb-check-auth-wall-02",
+      "name": "Dừng nếu mất phiên FB?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -4260,
+        800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wf2-login-req",
+              "leftValue": "={{ String($('Fetch FB Posts (:5680)').item.json.error?.message || $('Fetch FB Posts (:5680)').item.json.error || $json.error || '') }}",
+              "rightValue": "facebook_login_required",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "cond-wf2-401",
+              "leftValue": "={{ String($('Fetch FB Posts (:5680)').item.json.error?.status || $('Fetch FB Posts (:5680)').item.json.statusCode || '') }}",
+              "rightValue": "401",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -889,7 +642,7 @@
       "main": [
         [
           {
-            "node": "Get many rows",
+            "node": "Trễ ngẫu nhiên đầu lượt (0-20 phút)",
             "type": "main",
             "index": 0
           }
@@ -944,78 +697,6 @@
         ]
       ]
     },
-    "Get Page Posts": {
-      "main": [
-        [
-          {
-            "node": "posts",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Url",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Get Group Posts": {
-      "main": [
-        [
-          {
-            "node": "posts1",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Send a text message1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Get User Posts": {
-      "main": [
-        [
-          {
-            "node": "posts2",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Url",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Analyze image": {
-      "main": [
-        [
-          {
-            "node": "OpenAI1",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Post Info",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "posts": {
       "main": [
         [
@@ -1045,51 +726,11 @@
         ]
       ]
     },
-    "posts1": {
-      "main": [
-        [
-          {
-            "node": "Url",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "posts2": {
-      "main": [
-        [
-          {
-            "node": "Url",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "screenshot1": {
-      "main": [
-        [
-          {
-            "node": "If2",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "analyze1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Wait": {
       "main": [
         [
           {
-            "node": "Switch",
+            "node": "Mark Source Scanned",
             "type": "main",
             "index": 0
           }
@@ -1129,17 +770,6 @@
         ]
       ]
     },
-    "Get many rows": {
-      "main": [
-        [
-          {
-            "node": "Url",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Get many rows1": {
       "main": [
         [
@@ -1158,90 +788,11 @@
         ]
       ]
     },
-    "analyze": {
-      "main": [
-        [
-          {
-            "node": "OpenAI",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Analyze image",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Switch": {
-      "main": [
-        [
-          {
-            "node": "Get Page Posts",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Get Group Posts",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Get User Posts",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "OpenAI": {
-      "main": [
-        [
-          {
-            "node": "output",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Post Info",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "OpenAI1": {
-      "main": [
-        [
-          {
-            "node": "output",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Post Info",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Send a text message1": {
       "main": [
         [
           {
-            "node": "Url",
+            "node": "Dừng nếu mất phiên FB?",
             "type": "main",
             "index": 0
           }
@@ -1252,7 +803,7 @@
       "main": [
         [
           {
-            "node": "screenshot1",
+            "node": "analyze1",
             "type": "main",
             "index": 0
           }
@@ -1313,24 +864,6 @@
         ]
       ]
     },
-    "If2": {
-      "main": [
-        [
-          {
-            "node": "analyze",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "analyze1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "output": {
       "main": [
         [
@@ -1354,6 +887,69 @@
         [
           {
             "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sources (Round-Robin)": {
+      "main": [
+        [
+          {
+            "node": "Url",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Source Scanned": {
+      "main": [
+        [
+          {
+            "node": "Fetch FB Posts (:5680)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch FB Posts (:5680)": {
+      "main": [
+        [
+          {
+            "node": "posts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trễ ngẫu nhiên đầu lượt (0-20 phút)": {
+      "main": [
+        [
+          {
+            "node": "Get Sources (Round-Robin)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dừng nếu mất phiên FB?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Url",
             "type": "main",
             "index": 0
           }

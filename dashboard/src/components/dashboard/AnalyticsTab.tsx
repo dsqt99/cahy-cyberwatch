@@ -117,13 +117,29 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                 data={dailyTrends}
                 margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                <defs>
+                  <linearGradient id="anGradPos" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.34} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
+                  </linearGradient>
+                  <linearGradient id="anGradNeu" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#94a3b8" stopOpacity={0.26} />
+                    <stop offset="95%" stopColor="#94a3b8" stopOpacity={0.01} />
+                  </linearGradient>
+                  <linearGradient id="anGradNeg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f43f5e" stopOpacity={0.38} />
+                    <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.01} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="hsl(var(--border) / 0.45)" />
                 <XAxis
                   tickFormatter={(date) => String(date).slice(5).split("-").reverse().join("/")}
                   dataKey="date"
+                  minTickGap={32}
                   fontSize={12}
                   tickLine={false}
                   axisLine={false}
+                  dy={6}
                   tick={{ fill: "hsl(var(--muted-foreground))" }}
                 />
                 <YAxis
@@ -134,21 +150,38 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                   tick={{ fill: "hsl(var(--muted-foreground))" }}
                 />
                 <RechartsTooltip
+                  cursor={{ stroke: "hsl(var(--primary) / 0.45)", strokeWidth: 1, strokeDasharray: "4 4" }}
                   content={({ active, payload, label }) => {
                     if (active && payload && payload.length) {
-                      const total = payload.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
+                      const visibleItems = payload.filter(
+                        (entry) => String(entry.dataKey) !== "Chưa phân loại" || Number(entry.value) > 0
+                      );
+                      const total = visibleItems.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
+                      const formattedDate = String(label).split("-").reverse().join("/");
                       return (
-                        <div className="bg-popover text-popover-foreground p-3 border border-border rounded-lg shadow-md text-xs space-y-1.5">
-                          <p className="font-mono font-semibold">Ngày {label}</p>
-                          {payload.map((entry, index) => (
-                            <div key={index} className="flex items-center justify-between gap-4 font-mono tabular-nums">
-                              <span style={{ color: entry.color }}>{String(entry.dataKey)}</span>
-                              <span>{entry.value} bài</span>
-                            </div>
-                          ))}
-                          <div className="pt-1 border-t border-border flex items-center justify-between gap-4 font-mono font-semibold tabular-nums">
-                            <span>Tổng cộng</span>
-                            <span>{total} bài</span>
+                        <div className="bg-popover/95 backdrop-blur-xl text-popover-foreground p-3 border border-border/80 rounded-xl shadow-2xl text-xs space-y-2 min-w-[175px]">
+                          <p className="font-semibold text-foreground border-b border-border/50 pb-1.5">
+                            Ngày {formattedDate}
+                          </p>
+                          <div className="space-y-1">
+                            {visibleItems.map((entry, index) => (
+                              <div key={index} className="flex items-center justify-between gap-4 tabular-nums">
+                                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: entry.color }}
+                                  />
+                                  {String(entry.dataKey)}
+                                </span>
+                                <span className="font-semibold text-foreground">
+                                  {Number(entry.value || 0).toLocaleString("vi-VN")} bài
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="pt-1.5 border-t border-border/60 flex items-center justify-between gap-4 font-semibold tabular-nums">
+                            <span className="text-muted-foreground">Tổng cộng</span>
+                            <span className="text-primary">{total.toLocaleString("vi-VN")} bài</span>
                           </div>
                         </div>
                       );
@@ -156,10 +189,10 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                     return null;
                   }}
                 />
-                <Area type="linear" dataKey="Tích cực" stroke="#10b981" strokeWidth={2.25} fill="#10b981" fillOpacity={0.12} />
-                <Area type="linear" dataKey="Trung lập" stroke="#64748b" strokeWidth={2.25} fill="#64748b" fillOpacity={0.1} />
-                <Area type="linear" dataKey="Tiêu cực" stroke="#e11d48" strokeWidth={2.25} fill="#e11d48" fillOpacity={0.14} />
-                <Area type="linear" dataKey="Chưa phân loại" stroke="#f59e0b" fillOpacity={0.05} fill="#f59e0b" />
+                <Area type="monotone" dataKey="Tích cực" stroke="#10b981" strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5} fill="url(#anGradPos)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
+                <Area type="monotone" dataKey="Trung lập" stroke="#94a3b8" strokeWidth={dailyTrends.length > 90 ? 1.65 : 2.25} fill="url(#anGradNeu)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
+                <Area type="monotone" dataKey="Tiêu cực" stroke="#f43f5e" strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5} fill="url(#anGradNeg)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
+                <Area type="monotone" dataKey="Chưa phân loại" stroke="#f59e0b" strokeWidth={dailyTrends.length > 90 ? 1.4 : 2} fillOpacity={0.05} fill="#f59e0b" hide={dailyTrends.every((d) => !d["Chưa phân loại"])} />
               </AreaChart>
             </ResponsiveContainer>
           )}
@@ -264,38 +297,47 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
         </div>
       </div>
 
-      <div className="surface-panel p-5 space-y-3">
-        <h3 className="font-semibold">Nguồn đóng góp trong kỳ</h3>
-        <p className="text-xs text-muted-foreground">
-          Số bài và số bài tiêu cực theo nền tảng, tính trên toàn bộ dữ liệu trong kỳ.
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left">
-                <th className="py-3">Nền tảng</th>
-                <th className="text-right">Bài viết</th>
-                <th className="text-right">Tiêu cực</th>
-                <th className="text-right">Tỷ trọng bài</th>
-              </tr>
-            </thead>
-            <tbody>
-              {analytics?.sources.map((row) => (
-                <tr key={row.parent} className="border-b border-border/50">
-                  <td className="py-3">{row.parent}</td>
-                  <td className="text-right tabular-nums">{row.count}</td>
-                  <td className="text-right tabular-nums">{row.negative}</td>
-                  <td className="text-right tabular-nums">
-                    {(analytics.current.total ? (row.count / analytics.current.total) * 100 : 0).toFixed(1)}%
-                  </td>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-6 surface-panel p-5 space-y-3 flex flex-col">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">Nguồn đóng góp trong kỳ</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Số bài và số bài tiêu cực theo nền tảng, tính trên toàn bộ dữ liệu trong kỳ.
+            </p>
+          </div>
+          <div className="overflow-x-auto flex-1">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-xs text-muted-foreground">
+                  <th className="py-2.5 font-medium">Nền tảng</th>
+                  <th className="text-right font-medium">Bài viết</th>
+                  <th className="text-right font-medium">Tiêu cực</th>
+                  <th className="text-right font-medium">Tỷ trọng bài</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {analytics?.sources.map((row) => (
+                  <tr key={row.parent} className="border-b border-border/50 last:border-0">
+                    <td className="py-2.5 font-medium">{row.parent}</td>
+                    <td className="text-right tabular-nums">{row.count.toLocaleString("vi-VN")}</td>
+                    <td className="text-right tabular-nums">{row.negative.toLocaleString("vi-VN")}</td>
+                    <td className="text-right tabular-nums">
+                      {(analytics.current.total ? (row.count / analytics.current.total) * 100 : 0).toLocaleString("vi-VN", {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      })}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="lg:col-span-6">
+          <ParentSourceDonut data={parentSourceData} />
         </div>
       </div>
-
-      <ParentSourceDonut data={parentSourceData} />
     </div>
   );
 };

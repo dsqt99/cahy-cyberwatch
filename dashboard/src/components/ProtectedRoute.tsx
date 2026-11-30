@@ -1,42 +1,36 @@
 import { useEffect, useState } from "react";
-import { Navigate, Outlet, useNavigate } from "react-router-dom";
-import { signOut, onAuthChange, syncSessionToStorage } from "@/lib/supabase";
+import { Outlet } from "react-router-dom";
+import { onAuthChange, syncSessionToStorage } from "@/lib/supabase";
 
+/**
+ * Public web monitoring wrapper:
+ * - Everyone visiting the domain can view read-only monitoring dashboards immediately.
+ * - Authenticated Admin sessions unlock management & operational controls.
+ */
 const ProtectedRoute = () => {
-  const [status, setStatus] = useState<"loading" | "authed" | "guest">("loading");
-  const navigate = useNavigate();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let active = true;
 
     const check = async () => {
-      const ok = await syncSessionToStorage();
-      if (active) setStatus(ok ? "authed" : "guest");
+      await syncSessionToStorage();
+      if (active) setReady(true);
     };
 
     void check();
 
     const unsubAuth = onAuthChange(() => {
-      void check();
-    });
-
-    const unsubDesktop = window.cyberwatchDesktop?.onForceLogout(() => {
-      void signOut().then(() => {
-        if (active) {
-          setStatus("guest");
-          navigate("/login", { replace: true });
-        }
-      });
+      void syncSessionToStorage();
     });
 
     return () => {
       active = false;
       unsubAuth();
-      unsubDesktop?.();
     };
-  }, [navigate]);
+  }, []);
 
-  if (status === "loading") {
+  if (!ready) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-background text-foreground p-6">
         <div className="w-full max-w-sm surface-panel p-6 space-y-4">
@@ -49,15 +43,11 @@ const ProtectedRoute = () => {
           </div>
           <div className="h-2 w-full rounded bg-muted animate-pulse" />
           <p className="text-xs font-mono text-muted-foreground">
-            Đang xác thực phiên điều hành CAHY CyberWatch...
+            Đang khởi tạo CAHY CyberWatch...
           </p>
         </div>
       </div>
     );
-  }
-
-  if (status === "guest") {
-    return <Navigate to="/login" replace />;
   }
 
   return <Outlet />;

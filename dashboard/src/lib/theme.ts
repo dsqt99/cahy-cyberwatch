@@ -30,12 +30,6 @@ export function applyTheme(theme: AppTheme): void {
   window.dispatchEvent(new CustomEvent<AppTheme>(THEME_EVENT, { detail: theme }));
 }
 
-// Desktop shell owns the theme (avatar menu); follow it once at module load
-if (typeof window !== "undefined" && window.cyberwatchDesktop?.getTheme) {
-  window.cyberwatchDesktop.getTheme().then(applyTheme).catch(() => {});
-  window.cyberwatchDesktop.onThemeChange?.(applyTheme);
-}
-
 export function useAppTheme(): {
   theme: AppTheme;
   setTheme: (next: AppTheme) => void;

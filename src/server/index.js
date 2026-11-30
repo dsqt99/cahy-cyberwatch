@@ -1,22 +1,19 @@
-// Local Webhook & Desktop Operations HTTP Server (default 127.0.0.1:5680).
+// Webhook & Admin Agent HTTP Server (Docker service cahy_agent:5680).
 const http = require('http');
 const { parseBody, isAllowedLocalOrigin, isLoopbackAddress } = require('./http-utils');
-const { refreshFbCredential } = require('./fb-credential');
+const { verifyAdminJwt } = require('./auth');
 const { handleWebhookRoutes } = require('./routes/webhooks');
-const { handleDesktopRoutes } = require('./routes/desktop');
+const { handleAdminRoutes } = require('./routes/admin');
 
 function createWebhookServer({
   getConfig,
   crop,
   writeLog = () => {},
-  logFilePath = '',
-  foxManager = null,
-  windowController = null,
   appMeta = { name: 'CAHY CyberWatch', version: '2.0.0' },
 }) {
   return http.createServer(async (req, res) => {
     const cfg = getConfig();
-    const api = `http://127.0.0.1:${cfg.foxprofilePort}/api/v1`;
+    const api = `http://${cfg.foxprofileHost || '127.0.0.1'}:${cfg.foxprofilePort}/api/v1`;
     const origin = req.headers.origin;
     const corsHeaders = isAllowedLocalOrigin(origin)
       ? {
@@ -47,17 +44,22 @@ function createWebhookServer({
       return send(400, { error: 'invalid url encoding' });
     }
 
-    // Security gates: /api/desktop/* is loopback-only (or needs webhookToken);
-    // /webhook/* (except health) requires webhookToken when configured.
     const loopback = isLoopbackAddress(req.socket?.remoteAddress || '');
     const expectedToken = String(cfg.webhookToken || '').trim();
     const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const givenToken = String(req.headers['x-cahy-token'] || bearer || url.searchParams.get('token') || '');
     const tokenOk = Boolean(expectedToken) && givenToken === expectedToken;
 
-    if (pathname.startsWith('/api/desktop/') && !loopback && !tokenOk) {
-      return send(403, { ok: false, error: 'loopback or token required' });
+    // /api/agent/* requires an Admin JWT when AUTH_TOKEN_SECRET is set (or loopback/token in local tests)
+    if (pathname.startsWith('/api/agent/')) {
+      if (cfg.authTokenSecret) {
+        const auth = verifyAdminJwt(req, cfg.authTokenSecret);
+        if (!auth.ok) return send(auth.status, { ok: false, error: auth.error });
+      } else if (!loopback && !tokenOk) {
+        return send(403, { ok: false, error: 'admin auth or loopback required' });
+      }
     }
+
     if (pathname.startsWith('/webhook/') && pathname !== '/webhook/health' && expectedToken && !tokenOk) {
       return send(401, { ok: false, error: 'invalid or missing webhook token' });
     }
@@ -74,16 +76,13 @@ function createWebhookServer({
       api,
       crop,
       writeLog,
-      logFilePath,
-      foxManager,
-      windowController,
       appMeta,
       corsHeaders,
       send,
     };
 
     if (await handleWebhookRoutes(ctx)) return;
-    if (await handleDesktopRoutes(ctx)) return;
+    if (await handleAdminRoutes(ctx)) return;
 
     return send(404, { error: 'not found' });
   });
@@ -93,5 +92,4 @@ module.exports = {
   createWebhookServer,
   parseBody,
   isAllowedLocalOrigin,
-  refreshFbCredential,
 };

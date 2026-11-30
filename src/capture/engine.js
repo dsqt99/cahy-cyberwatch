@@ -15,11 +15,22 @@ const {
   release,
   pace,
   markJobFinished,
+  AUTH_PROBE_SCRIPT,
+  DISMISS_ANON_MODAL_SCRIPT,
+  checkAuthProbe,
+  assertNotBlocked,
+  unblockProfile,
+  getBlockedProfiles,
 } = require('./sessions');
 
 const FB = {
   dir: 'facebook',
-  selectors: ['div[aria-posinset="1"]', 'div[role="main"]'],
+  selectors: [
+    'div[aria-posinset="1"]',
+    'div[role="dialog"] div[role="article"]',
+    'div[role="main"] div[role="article"]',
+    'div[role="main"]',
+  ],
   waitUntil: 'domcontentloaded',
   authWall: true,
   paced: true,
@@ -146,14 +157,22 @@ async function shoot({ api, token, type, body, keepAliveMs = 0 }) {
       }
     }
 
-    // A logged-out / checkpointed session lands on a login page: fail loudly instead of saving that screenshot.
+    // A logged-out / checkpointed session either redirects to /login|/checkpoint OR shows a login modal on public posts.
+    const allowAnonymous =
+      body.allow_anonymous === true || String(body.allow_anonymous || '').toLowerCase() === 'true';
     if (t.authWall) {
-      const href = (await call('POST', '/page/evaluate', { script: 'location.href' }).catch(() => ({}))).result;
-      if (typeof href === 'string' && /facebook\.com\/(login|checkpoint|recover)|[?&/]login\.php/i.test(href)) {
-        throw Object.assign(new Error(`facebook_login_required: ${href.split('?')[0]}`), {
-          status: 401,
-          noRetry: true,
-        });
+      if (allowAnonymous) {
+        await sleep(1500);
+        const curHref = (await call('POST', '/page/evaluate', { script: 'location.href' }).catch(() => ({}))).result;
+        if (typeof curHref === 'string' && /facebook\.com\/(login|checkpoint|recover)|[?&/]login\.php/i.test(curHref)) {
+          throw Object.assign(new Error(`anonymous_login_wall: ${curHref.split('?')[0]}`), {
+            status: 403,
+            noRetry: true,
+          });
+        }
+        await call('POST', '/page/evaluate', { script: DISMISS_ANON_MODAL_SCRIPT }).catch(() => {});
+      } else {
+        checkAuthProbe(body.profile_id, (await call('POST', '/page/evaluate', { script: AUTH_PROBE_SCRIPT }).catch(() => ({}))).result);
       }
     }
 
@@ -233,11 +252,18 @@ async function handle(
     throw Object.assign(new Error('url must be http(s)'), { status: 400 });
   }
 
-  let profileId = body.profile_id || defaultProfile;
+  const allowAnonymous =
+    body.allow_anonymous === true || String(body.allow_anonymous || '').toLowerCase() === 'true';
+  let profileId = body.profile_id || (allowAnonymous && TYPES[type].authWall ? 'fb-public-anon' : defaultProfile);
   if (!profileId && autoProfile) {
     profileId = await resolveProfileId({ api, token, type, profileId: '', defaultProfile });
   }
   if (!profileId) throw Object.assign(new Error('profile_id is required'), { status: 400 });
+  if (allowAnonymous && TYPES[type].authWall && defaultProfile && profileId === defaultProfile && profileId !== 'fb-public-anon') {
+    throw Object.assign(new Error(`cannot run allow_anonymous on authenticated profile ${profileId}`), {
+      status: 400,
+    });
+  }
 
   const resolvedBody = { ...body, profile_id: profileId };
   const file = outputPath(screenshotDir, type, resolvedBody);
@@ -253,6 +279,7 @@ async function handle(
 
   try {
     const { rect, png } = await enqueue(profileId, async () => {
+      if (TYPES[type].authWall && !allowAnonymous) assertNotBlocked(profileId);
       await pace(profileId, Boolean(TYPES[type].paced), jitterMs);
       const held = await acquire(maxConcurrent);
       try {
@@ -396,4 +423,6 @@ module.exports = {
   getStats,
   resetStats,
   TYPES,
+  unblockProfile,
+  getBlockedProfiles,
 };

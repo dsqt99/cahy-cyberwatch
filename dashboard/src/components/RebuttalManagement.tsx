@@ -44,7 +44,7 @@ import {
   NewsItem,
   n8nFetch,
 } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/desktopBridge";
+import { getN8nWebhookBaseSync } from "@/lib/api/agent";
 import { toast } from "sonner";
 import ManualPost from "./ManualPost";
 

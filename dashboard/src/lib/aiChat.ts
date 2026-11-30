@@ -1,5 +1,5 @@
 import { n8nFetch } from './supabase'
-import { getN8nWebhookBaseSync } from './desktopBridge'
+import { getN8nWebhookBaseSync } from './api/agent'
 
 // ─── Types ──────────────────────────────────────────────────────────────
 

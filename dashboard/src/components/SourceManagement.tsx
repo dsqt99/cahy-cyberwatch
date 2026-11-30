@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sourcesService, Source, typesService, SourceType, n8nFetch } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/desktopBridge";
+import { getN8nWebhookBaseSync } from "@/lib/api/agent";
 import {
   PARENT_SOURCE_IDS,
   getParentSourceName,
@@ -447,59 +447,6 @@ const SourceManagement = () => {
                   <span>Thêm nguồn</span>
                 </Button>
               </div>
-            </div>
-
-            {/* Quick Platform Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pt-2.5 border-t border-border">
-              <span className="text-[11px] font-medium text-muted-foreground mr-1 shrink-0 flex items-center gap-1">
-                <Filter className="h-3 w-3" strokeWidth={1.75} />
-                <span>Lọc nhanh:</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedParentId("all");
-                  setCurrentPage(1);
-                }}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors shrink-0 border ${
-                  selectedParentId === "all"
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-muted/50 text-muted-foreground border-border hover:text-foreground"
-                }`}
-              >
-                Tất cả <span className="font-mono tabular-nums">({sources.length})</span>
-              </button>
-              {parentSources.map((parent) => {
-                const count = sources.filter((s) => s.parent_id === parent.id).length;
-                const isSelected = selectedParentId === parent.id;
-                const IconComp = getParentSourceIcon(parent.id) || Globe;
-                return (
-                  <button
-                    type="button"
-                    key={parent.id}
-                    onClick={() => {
-                      setSelectedParentId(isSelected ? "all" : parent.id);
-                      setCurrentPage(1);
-                    }}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors shrink-0 border ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-muted/50 text-foreground border-border hover:bg-muted"
-                    }`}
-                  >
-                    <IconComp
-                      className={`h-3 w-3 ${
-                        isSelected ? "text-primary-foreground" : getParentSourceColor(parent.id)
-                      }`}
-                      strokeWidth={1.75}
-                    />
-                    <span>{parent.name}</span>
-                    <span className="font-mono text-[11px] opacity-80 tabular-nums">
-                      ({count})
-                    </span>
-                  </button>
-                );
-              })}
             </div>
 
             {/* Summary & Page Size */}

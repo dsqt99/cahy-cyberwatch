@@ -1,5 +1,5 @@
 export type UserRole = 'admin' | 'guest'
-export type AuthProviderType = 'n8n' | 'postgresql' | 'desktop-operator'
+export type AuthProviderType = 'n8n' | 'postgresql'
 
 export interface Profile {
   id: string

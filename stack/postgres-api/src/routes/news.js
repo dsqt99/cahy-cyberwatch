@@ -1,5 +1,6 @@
 // News intelligence, analytics, and stats routes.
 const { analyticsQuery, parseAnalyticsRange } = require('../../analytics');
+const { requireAdmin } = require('../auth');
 const { sendJson, readJsonBody, mapChannel } = require('../http');
 
 const NEWS_JOIN_SELECT = `
@@ -223,6 +224,7 @@ async function handleNewsRoutes({ req, res, pathname, q, pool }) {
   if (req.method === 'GET' && pathname === '/api/news/keyword-stats') {
     const ch = mapChannel(q.get('channel'));
     const startDate = q.get('startDate');
+    const endDate = q.get('endDate');
     const params = [];
     const conds = ['deleted_at IS NULL', 'keywords IS NOT NULL', "keywords <> ''"];
     if (ch) {
@@ -233,15 +235,19 @@ async function handleNewsRoutes({ req, res, pathname, q, pool }) {
       params.push(startDate);
       conds.push(`publish_date >= $${params.length}::timestamp`);
     }
+    if (endDate) {
+      params.push(endDate);
+      conds.push(`publish_date <= $${params.length}::timestamp`);
+    }
     const r = await pool.query(
-      `SELECT kw AS keyword, COUNT(*)::int AS count
+      `SELECT MODE() WITHIN GROUP (ORDER BY kw) AS keyword, COUNT(*)::int AS count
        FROM (
          SELECT TRIM(unnest(string_to_array(keywords, ','))) AS kw
          FROM news
          WHERE ${conds.join(' AND ')}
        ) sub
        WHERE kw <> ''
-       GROUP BY kw
+       GROUP BY LOWER(kw)
        ORDER BY count DESC
        LIMIT 20`,
       params,
@@ -321,6 +327,7 @@ async function handleNewsRoutes({ req, res, pathname, q, pool }) {
   }
 
   if (req.method === 'PATCH' && pathname.startsWith('/api/news/')) {
+    if (!requireAdmin(req, res)) return true;
     const id = decodeURIComponent(pathname.slice('/api/news/'.length));
     const body = await readJsonBody(req);
     const sets = ['updated_at = CURRENT_TIMESTAMP'];

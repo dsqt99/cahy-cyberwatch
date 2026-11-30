@@ -3,13 +3,22 @@ import { channelDbValue, getStartDate, newsTopicById, toLocalTimestamp } from '.
 import type { ChannelType, NewsItem, SentimentTrend } from './types'
 
 export const newsService = {
-  async getAnalytics(timeRange: 'day' | 'week' | 'month' | 'year' | 'all', channel: ChannelType) {
+  async getAnalytics(
+    timeRange: 'day' | 'week' | 'month' | 'year' | 'all' | 'custom',
+    channel: ChannelType,
+    customRange?: { startDate?: string; endDate?: string }
+  ) {
     const qs = new URLSearchParams()
     const ch = channelDbValue(channel)
     if (ch) qs.set('channel', ch)
-    const start = getStartDate(timeRange)
-    if (start) qs.set('startDate', toLocalTimestamp(start))
-    qs.set('endDate', toLocalTimestamp(new Date()))
+    if (timeRange === 'custom') {
+      if (customRange?.startDate) qs.set('startDate', `${customRange.startDate}T00:00:00`)
+      if (customRange?.endDate) qs.set('endDate', `${customRange.endDate}T23:59:59`)
+    } else {
+      const start = getStartDate(timeRange)
+      if (start) qs.set('startDate', toLocalTimestamp(start))
+      qs.set('endDate', toLocalTimestamp(new Date()))
+    }
     return pgRequest<{
       trends: { date: string; positive: number; neutral: number; negative: number; unknown: number }[]
       sources: { parent: string; count: number; negative: number }[]
@@ -149,13 +158,17 @@ export const newsService = {
   },
 
   async getKeywordStats(
-    timeRange: 'day' | 'week' | 'month' | 'year' | 'all' = 'week',
-    channel: ChannelType = 'ANTT'
+    timeRange: 'day' | 'week' | 'month' | 'year' | 'all' | 'custom' = 'week',
+    channel: ChannelType = 'ANTT',
+    customRange?: { startDate?: string; endDate?: string }
   ): Promise<{ keyword: string; count: number }[]> {
     const qs = new URLSearchParams()
     const chVal = channelDbValue(channel)
     if (chVal) qs.set('channel', chVal)
-    if (timeRange !== 'all') {
+    if (timeRange === 'custom') {
+      if (customRange?.startDate) qs.set('startDate', `${customRange.startDate}T00:00:00`)
+      if (customRange?.endDate) qs.set('endDate', `${customRange.endDate}T23:59:59`)
+    } else if (timeRange !== 'all') {
       const startDate = getStartDate(timeRange)
       if (startDate) qs.set('startDate', toLocalTimestamp(startDate))
     }

@@ -1,15 +1,18 @@
 // Settings, trend reports, and news queue routes.
+const { requireAdmin } = require('../auth');
 const { sendJson, readJsonBody, mapChannel } = require('../http');
 
 async function handleOperationsRoutes({ req, res, pathname, q, pool }) {
-  // Settings
+  // Settings (Admin-only)
   if (pathname === '/api/settings' && req.method === 'GET') {
+    if (!requireAdmin(req, res)) return true;
     const r = await pool.query('SELECT * FROM settings ORDER BY key_name ASC');
     sendJson(res, 200, { data: r.rows });
     return true;
   }
 
   if (pathname.startsWith('/api/settings/') && req.method === 'PATCH') {
+    if (!requireAdmin(req, res)) return true;
     const keyName = decodeURIComponent(pathname.slice('/api/settings/'.length));
     const body = await readJsonBody(req);
     const r = await pool.query(
@@ -79,6 +82,7 @@ async function handleOperationsRoutes({ req, res, pathname, q, pool }) {
   }
 
   if (pathname === '/api/trend-reports' && req.method === 'POST') {
+    if (!requireAdmin(req, res)) return true;
     const body = await readJsonBody(req);
     const r = await pool.query(
       `INSERT INTO trend_reports (period, period_start, period_end, source, channel, title, content, stats)
@@ -99,8 +103,9 @@ async function handleOperationsRoutes({ req, res, pathname, q, pool }) {
     return true;
   }
 
-  // News Queue
+  // News Queue (Admin-only)
   if (pathname === '/api/news-queue' && req.method === 'GET') {
+    if (!requireAdmin(req, res)) return true;
     const status = q.get('status') || 'pending';
     const r = await pool.query('SELECT * FROM news_queue WHERE status = $1 ORDER BY created_at DESC LIMIT 200', [status]);
     sendJson(res, 200, { data: r.rows, count: r.rowCount });
@@ -108,6 +113,7 @@ async function handleOperationsRoutes({ req, res, pathname, q, pool }) {
   }
 
   if (pathname === '/api/news-queue' && req.method === 'POST') {
+    if (!requireAdmin(req, res)) return true;
     const body = await readJsonBody(req);
     const url = String(body.url || body.link || '').trim();
     if (!url) {

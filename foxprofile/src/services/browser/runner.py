@@ -139,7 +139,7 @@ async def run_browser(
     launch_config = {
         "headless": HEADLESS,
         "os": os_type,
-        "fingerprint": load_or_create(profile_dir, os_type),
+        "fingerprint": load_or_create(profile_dir, os_type, timezone=timezone, locale=locale),
         "humanize": True,
         "block_images": False,
         "user_data_dir": profile_dir,

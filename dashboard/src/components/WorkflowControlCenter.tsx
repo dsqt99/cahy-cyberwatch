@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Camera, Play, Server } from "lucide-react";
+import { Activity, Camera, Settings2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChannelType, Setting, settingsService } from "@/lib/supabase";
 import {
-  DesktopStatusResponse,
-  fetchDesktopStatus,
+  AgentStatusResponse,
+  fetchAgentStatus,
   getN8nWebhookBaseSync,
-  isDesktopApp,
-} from "@/lib/desktopBridge";
+} from "@/lib/api/agent";
 import InfrastructureHeader from "@/components/workflow/InfrastructureHeader";
 import DispatchTab from "@/components/workflow/DispatchTab";
 import N8nServerTab from "@/components/workflow/N8nServerTab";
@@ -20,9 +19,8 @@ interface WorkflowControlCenterProps {
 
 const WorkflowControlCenter: React.FC<WorkflowControlCenterProps> = ({ channel, userRole }) => {
   const isAdmin = userRole === "admin";
-  const inDesktop = isDesktopApp();
 
-  const [desktopStatus, setDesktopStatus] = useState<DesktopStatusResponse | null>(null);
+  const [agentStatus, setAgentStatus] = useState<AgentStatusResponse | null>(null);
   const [isRefreshingStatus, setIsRefreshingStatus] = useState(false);
   const [scheduleSettings, setScheduleSettings] = useState<Record<string, string>>({
     comment_run_time: "22:00",
@@ -35,10 +33,10 @@ const WorkflowControlCenter: React.FC<WorkflowControlCenterProps> = ({ channel, 
     setIsRefreshingStatus(true);
     try {
       const [desk, dbSettings] = await Promise.all([
-        fetchDesktopStatus(),
+        fetchAgentStatus(),
         settingsService.getAllSettings(),
       ]);
-      setDesktopStatus(desk);
+      setAgentStatus(desk);
 
       const mapped: Record<string, string> = {};
       dbSettings.forEach((s: Setting) => {
@@ -57,68 +55,80 @@ const WorkflowControlCenter: React.FC<WorkflowControlCenterProps> = ({ channel, 
   useEffect(() => {
     void refreshInfrastructure();
     const timer = setInterval(() => {
-      void fetchDesktopStatus().then((st) => {
-        if (st) setDesktopStatus(st);
+      void fetchAgentStatus().then((st) => {
+        if (st) setAgentStatus(st);
       });
     }, 8000);
     return () => clearInterval(timer);
   }, [refreshInfrastructure]);
 
   const n8nOrigin = (() => {
+    const base = getN8nWebhookBaseSync();
+    if (base.startsWith("/")) {
+      return typeof window !== "undefined" ? window.location.origin : "http://localhost:5690";
+    }
     try {
-      return new URL(getN8nWebhookBaseSync()).origin;
+      return new URL(base).origin;
     } catch {
-      return "http://localhost:5678";
+      return typeof window !== "undefined" ? window.location.origin : "http://localhost:5690";
     }
   })();
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <InfrastructureHeader
         channel={channel}
         isAdmin={isAdmin}
-        inDesktop={inDesktop}
         n8nOrigin={n8nOrigin}
-        desktopStatus={desktopStatus}
+        agentStatus={agentStatus}
         isRefreshingStatus={isRefreshingStatus}
         onRefresh={() => void refreshInfrastructure()}
       />
 
-      <Tabs defaultValue="dispatch" className="w-full">
-        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 h-auto bg-muted p-1 rounded-lg">
-          <TabsTrigger value="dispatch" className="py-2 rounded-md text-xs font-semibold gap-1.5">
-            <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Kích hoạt & Điều phối Workflows</span>
+      <Tabs defaultValue="monitor" className="w-full">
+        <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 h-auto liquid-pill p-1 rounded-xl">
+          <TabsTrigger value="monitor" className="py-2 rounded-lg text-xs font-semibold gap-1.5">
+            <Activity className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Giám sát & Chạy luồng</span>
           </TabsTrigger>
-          <TabsTrigger value="server" className="py-2 rounded-md text-xs font-semibold gap-1.5">
-            <Server className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Máy chủ n8n & Lịch tự động</span>
-          </TabsTrigger>
-          <TabsTrigger value="antidetect" className="py-2 rounded-md text-xs font-semibold gap-1.5">
+          <TabsTrigger value="antidetect" className="py-2 rounded-lg text-xs font-semibold gap-1.5">
             <Camera className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Antidetect, Cookie FB & Bằng chứng</span>
+            <span>Tài khoản FB & Bằng chứng</span>
+          </TabsTrigger>
+          <TabsTrigger value="setup" className="py-2 rounded-lg text-xs font-semibold gap-1.5">
+            <Settings2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Cấu hình & Lịch tự động</span>
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="dispatch" className="mt-4">
-          <DispatchTab channel={channel} isAdmin={isAdmin} />
-        </TabsContent>
-
-        <TabsContent value="server" className="mt-4">
+        <TabsContent value="monitor" className="mt-4 space-y-4">
           <N8nServerTab
+            mode="monitor"
             isAdmin={isAdmin}
-            hasApiKey={Boolean(desktopStatus?.services.n8n.hasApiKey)}
+            hasApiKey={Boolean(agentStatus?.services.n8n.hasApiKey)}
+            agentStatus={agentStatus}
             scheduleSettings={scheduleSettings}
             onScheduleSettingsChange={setScheduleSettings}
           />
+          <DispatchTab channel={channel} isAdmin={isAdmin} />
         </TabsContent>
 
         <TabsContent value="antidetect" className="mt-4">
           <AntidetectTab
             isAdmin={isAdmin}
-            inDesktop={inDesktop}
-            desktopStatus={desktopStatus}
+            agentStatus={agentStatus}
             onRefreshInfrastructure={refreshInfrastructure}
+          />
+        </TabsContent>
+
+        <TabsContent value="setup" className="mt-4">
+          <N8nServerTab
+            mode="setup"
+            isAdmin={isAdmin}
+            hasApiKey={Boolean(agentStatus?.services.n8n.hasApiKey)}
+            agentStatus={agentStatus}
+            scheduleSettings={scheduleSettings}
+            onScheduleSettingsChange={setScheduleSettings}
           />
         </TabsContent>
       </Tabs>

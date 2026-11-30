@@ -9,6 +9,7 @@ const { handleNewsRoutes } = require('./src/routes/news');
 const { handleSourcesRoutes } = require('./src/routes/sources');
 const { handleRebuttalsRoutes } = require('./src/routes/rebuttals');
 const { handleOperationsRoutes } = require('./src/routes/operations');
+const { handleNotificationsRoutes } = require('./src/routes/notifications');
 
 const ROUTE_HANDLERS = [
   handleHealthRoutes,
@@ -17,6 +18,7 @@ const ROUTE_HANDLERS = [
   handleSourcesRoutes,
   handleRebuttalsRoutes,
   handleOperationsRoutes,
+  handleNotificationsRoutes,
 ];
 
 const server = http.createServer(async (req, res) => {

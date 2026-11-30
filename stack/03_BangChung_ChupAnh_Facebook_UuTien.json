@@ -1,0 +1,376 @@
+{
+  "name": "03. Bằng chứng - Chụp ảnh Facebook (Hàng đợi ưu tiên)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "35 6-23 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fb-shot-trigger-01",
+      "name": "Schedule Trigger (:35)"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  n.id,\n  n.link,\n  n.channel,\n  COALESCE(s.name, 'facebook') AS source_name,\n  COALESCE(st.name, '') AS sentiment_name\nFROM news n\nLEFT JOIN sources s ON s.id = n.source_id\nLEFT JOIN sentiments st ON st.id = n.sentiment_id\nWHERE n.deleted_at IS NULL\n  AND (n.screenshot IS NULL OR n.screenshot = '')\n  AND n.link ILIKE '%facebook.com%'\n  AND n.publish_date >= NOW() - INTERVAL '48 hours'\n  AND (n.channel = 'PhanDong' OR st.name IN ('Tiêu cực', 'Trung lập'))\nORDER BY\n  CASE\n    WHEN n.channel = 'PhanDong' THEN 1\n    WHEN st.name = 'Tiêu cực' THEN 2\n    ELSE 3\n  END ASC,\n  n.publish_date DESC\nLIMIT 12",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        0
+      ],
+      "id": "fb-shot-query-01",
+      "name": "Get Pending FB Posts",
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        480,
+        0
+      ],
+      "id": "fb-shot-loop-01",
+      "name": "Loop Posts"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://cahy_agent:5680/webhook/{{ $json.channel === 'PhanDong' ? 'screenshot_fbpđ' : 'screenshot_fb' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cahy-token",
+              "value": "={{ $env.WEBHOOK_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.link }}"
+            },
+            {
+              "name": "profile_id",
+              "value": "={{ $env.FB_CRAWL_PROFILE || 'fb-public-anon' }}"
+            },
+            {
+              "name": "allow_anonymous",
+              "value": "={{ String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true' }}"
+            },
+            {
+              "name": "source",
+              "value": "={{ $json.channel === 'PhanDong' ? 'phandong' : 'hungyen' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        0
+      ],
+      "id": "fb-shot-http-01",
+      "name": "Capture Screenshot (:5680)",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-file",
+              "leftValue": "={{ $json.outputFilePath }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "array",
+                "operation": "lengthGt",
+                "rightType": "number"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        0
+      ],
+      "id": "fb-shot-if-01",
+      "name": "Capture OK?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE news SET screenshot = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2::uuid",
+        "options": {
+          "queryReplacement": "={{ [ `/webhook/screenshot-file?path=${$json.outputFilePath[0].split(/[/\\\\]/).slice(-2).join('/')}`, $('Loop Posts').item.json.id ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1240,
+        -100
+      ],
+      "id": "fb-shot-save-01",
+      "name": "Save Screenshot URL",
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-auth-wall",
+              "leftValue": "={{ String($json.error || $json.message || \"\") }}",
+              "rightValue": "facebook_login_required",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1240,
+        120
+      ],
+      "id": "fb-shot-if-auth-01",
+      "name": "Is Checkpoint?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE news SET screenshot = 'unavailable', updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ [ $('Loop Posts').item.json.id ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1500,
+        180
+      ],
+      "id": "fb-shot-unavail-01",
+      "name": "Mark Unavailable",
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 6) + 6 }}",
+        "unit": "seconds"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1740,
+        0
+      ],
+      "id": "fb-shot-wait-01",
+      "name": "Wait Jitter (6-12s)"
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 900) }}",
+        "unit": "seconds"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        120,
+        160
+      ],
+      "id": "37ac48e9-49cd-4cb4-be95-c1305db561bf",
+      "name": "Trễ ngẫu nhiên đầu lượt (0-15 phút)",
+      "webhookId": "bbc9f29c-2db5-40e5-a0d0-7f084e087979",
+      "notes": "Lệch giờ ngẫu nhiên để lịch quét không đều đúng phút mỗi giờ (giảm dấu hiệu bot)."
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (:35)": {
+      "main": [
+        [
+          {
+            "node": "Trễ ngẫu nhiên đầu lượt (0-15 phút)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending FB Posts": {
+      "main": [
+        [
+          {
+            "node": "Loop Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Posts": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Capture Screenshot (:5680)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Screenshot (:5680)": {
+      "main": [
+        [
+          {
+            "node": "Capture OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture OK?": {
+      "main": [
+        [
+          {
+            "node": "Save Screenshot URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Checkpoint?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Screenshot URL": {
+      "main": [
+        [
+          {
+            "node": "Wait Jitter (6-12s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Checkpoint?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Mark Unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Unavailable": {
+      "main": [
+        [
+          {
+            "node": "Wait Jitter (6-12s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Jitter (6-12s)": {
+      "main": [
+        [
+          {
+            "node": "Loop Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trễ ngẫu nhiên đầu lượt (0-15 phút)": {
+      "main": [
+        [
+          {
+            "node": "Get Pending FB Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

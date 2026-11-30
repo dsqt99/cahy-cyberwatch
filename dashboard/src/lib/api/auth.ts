@@ -1,11 +1,4 @@
-import {
-  getLocalEngineBase,
-  getN8nWebhookBaseSync,
-  initDesktopRuntimeInfo,
-  isDesktopApp,
-  notifyDesktopAuth,
-  notifyDesktopLogout,
-} from '../desktopBridge'
+import { getN8nWebhookBaseSync } from './agent'
 import {
   POSTGRES_API_URL,
   SESSION_STORAGE_KEY,
@@ -49,13 +42,6 @@ const writeSessionStorage = (info: AuthSessionInfo, emit = true) => {
   sessionStorage.setItem('userFullName', info.fullName)
   sessionStorage.setItem('authProvider', info.provider)
   localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(info))
-  void notifyDesktopAuth({
-    authenticated: true,
-    email: info.email,
-    fullName: info.fullName,
-    role: info.role,
-    provider: info.provider,
-  })
   if (emit) emitAuthChanged()
 }
 
@@ -65,8 +51,7 @@ export const getCurrentAuthSession = (): AuthSessionInfo | null => {
   if (sessionStorage.getItem('isAuthenticated') === 'true') {
     const role = (sessionStorage.getItem('userRole') as UserRole) || 'guest'
     const rawProvider = sessionStorage.getItem('authProvider')
-    const provider: AuthProviderType =
-      rawProvider === 'n8n' || rawProvider === 'desktop-operator' ? rawProvider : 'postgresql'
+    const provider: AuthProviderType = rawProvider === 'n8n' ? 'n8n' : 'postgresql'
     return {
       authenticated: true,
       userId: '',
@@ -114,7 +99,6 @@ export const signInWithCredentials = async (
     return { ok: false, error: 'Vui lòng nhập đầy đủ Email và Mật khẩu.' }
   }
 
-  await initDesktopRuntimeInfo()
   const n8nBase = getN8nWebhookBaseSync()
 
   // 1. Try n8n Auth Workflow first
@@ -125,7 +109,7 @@ export const signInWithCredentials = async (
       body: JSON.stringify({
         email,
         password,
-        client: isDesktopApp() ? 'cahy-cyberwatch-desktop' : 'cahy-cyberwatch-web',
+        client: 'cahy-cyberwatch-web',
       }),
       signal: AbortSignal.timeout(8000),
     })
@@ -194,49 +178,10 @@ export const signInWithCredentials = async (
   }
 }
 
-export const signInWithDesktopOperator = async (
-  email: string,
-  passcode: string
-): Promise<{ ok: boolean; session?: AuthSessionInfo; error?: string }> => {
-  try {
-    await initDesktopRuntimeInfo()
-    const res = await fetch(`${getLocalEngineBase()}/api/desktop/auth-operator`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim(), passcode }),
-      signal: AbortSignal.timeout(5000),
-    })
-    const payload = (await res.json().catch(() => ({}))) as AuthResponsePayload
-    if (!res.ok || !payload.ok || !payload.user) {
-      return {
-        ok: false,
-        error: payload.error || 'Không thể xác thực Mã Điều hành Trạm Desktop.',
-      }
-    }
-    const info: AuthSessionInfo = {
-      authenticated: true,
-      userId: String(payload.user.id || 'desktop-operator'),
-      email: String(payload.user.email || email || 'operator@cahy.local'),
-      fullName: String(payload.user.full_name || 'Quản trị viên Trạm CAHY'),
-      role: payload.user.role === 'admin' ? 'admin' : 'guest',
-      provider: 'desktop-operator',
-      expiresAt: Date.now() + SESSION_TTL_MS,
-    }
-    writeSessionStorage(info)
-    return { ok: true, session: info }
-  } catch {
-    return {
-      ok: false,
-      error: 'Không kết nối được dịch vụ Trạm Desktop cục bộ (127.0.0.1:5680).',
-    }
-  }
-}
-
 export const syncSessionToStorage = async (): Promise<boolean> => {
-  await initDesktopRuntimeInfo()
   const stored = readStoredCustomSession()
   if (stored) {
-    if (stored.accessToken && stored.provider !== 'desktop-operator') {
+    if (stored.accessToken) {
       try {
         const verifyRes = await fetch(`${POSTGRES_API_URL}/api/auth/me`, {
           headers: { Authorization: `Bearer ${stored.accessToken}` },
@@ -261,7 +206,6 @@ export const syncSessionToStorage = async (): Promise<boolean> => {
     return true
   }
 
-  await notifyDesktopLogout()
   return false
 }
 
@@ -272,6 +216,5 @@ export const signOut = async () => {
   sessionStorage.removeItem('userEmail')
   sessionStorage.removeItem('userFullName')
   sessionStorage.removeItem('authProvider')
-  await notifyDesktopLogout()
   emitAuthChanged()
 }

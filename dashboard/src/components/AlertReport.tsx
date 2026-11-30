@@ -19,7 +19,7 @@ import {
   ChannelType,
   TrendReportPeriodOption,
 } from "@/lib/supabase";
-import { FileText, BarChart3, Loader2, TrendingUp } from "lucide-react";
+import { FileText, BarChart3, ChevronDown, Loader2, TrendingUp } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -35,13 +35,17 @@ interface StatsData {
   neutral: number;
 }
 
-const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) => {
+const ComprehensiveReport: React.FC<{ channel: ChannelType; refreshVersion?: number }> = ({
+  channel,
+  refreshVersion = 0,
+}) => {
   const reportChannel = (channelDbValue(channel) ?? "ANTT") as TrendChannel;
 
   const [reportPeriod, setReportPeriod] = useState<TrendPeriod>("day");
   const [reportPeriodStart, setReportPeriodStart] = useState<string>("all");
   const [reportPeriodOptions, setReportPeriodOptions] = useState<TrendReportPeriodOption[]>([]);
   const [reports, setReports] = useState<TrendReport[]>([]);
+  const [expandedReportIds, setExpandedReportIds] = useState<Record<string, boolean>>({});
   const [loadingReports, setLoadingReports] = useState(false);
 
   const [loadingStats, setLoadingStats] = useState(true);
@@ -76,9 +80,10 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
       }
     };
     void fetchReports();
-  }, [reportPeriod, reportChannel, reportPeriodStart]);
+  }, [reportPeriod, reportChannel, reportPeriodStart, refreshVersion]);
 
   useEffect(() => {
+    if (reportPeriodStart !== "all" && reportPeriodOptions.length === 0) return;
     const fetchStats = async () => {
       setLoadingStats(true);
       try {
@@ -99,20 +104,24 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
           neutral: data.filter((item) => item.sentiment?.name === "Trung lập").length,
         });
 
-        const keywordMap = new Map<string, number>();
+        const keywordMap = new Map<string, { label: string; count: number }>();
         data.forEach((item) => {
           if (item.keywords) {
             item.keywords
               .split(",")
               .map((k) => k.trim())
               .forEach((keyword) => {
-                if (keyword) keywordMap.set(keyword, (keywordMap.get(keyword) || 0) + 1);
+                if (!keyword) return;
+                const key = keyword.toLowerCase();
+                const existing = keywordMap.get(key);
+                if (existing) existing.count += 1;
+                else keywordMap.set(key, { label: keyword, count: 1 });
               });
           }
         });
         setKeywords(
-          Array.from(keywordMap.entries())
-            .map(([keyword, count]) => ({ keyword, count }))
+          Array.from(keywordMap.values())
+            .map(({ label, count }) => ({ keyword: label, count }))
             .sort((a, b) => b.count - a.count)
             .slice(0, 20)
         );
@@ -123,7 +132,7 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
       }
     };
     void fetchStats();
-  }, [channel, reportPeriodStart, reportPeriodOptions]);
+  }, [channel, reportPeriodStart, reportPeriodOptions, refreshVersion]);
 
   const periodLabel = (p: TrendPeriod) =>
     p === "day" ? "Ngày" : p === "week" ? "Tuần" : "Tháng";
@@ -192,7 +201,7 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
             <div className="space-y-1">
               <Label className="text-[11px] text-muted-foreground">Kỳ dữ liệu</Label>
               <Select value={reportPeriodStart} onValueChange={setReportPeriodStart}>
-                <SelectTrigger className="w-56 h-9 text-xs bg-background font-mono">
+                <SelectTrigger className="w-56 h-9 text-xs bg-background/70">
                   <SelectValue placeholder="Tất cả các kỳ" />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
@@ -213,52 +222,52 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
           <div className="text-xs text-muted-foreground flex items-center gap-2">
             <FileText className="h-3.5 w-3.5 text-primary" strokeWidth={1.75} />
             <span>Phạm vi thống kê:</span>
-            <span className="font-mono text-foreground font-medium">{currentPeriodLabel()}</span>
+            <span className="text-foreground font-medium">{currentPeriodLabel()}</span>
             {loadingStats && <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />}
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="p-4 rounded-lg bg-muted/45 border border-border">
+            <div className="p-4 rounded-xl bg-muted/35 border border-border/60">
               <div className="text-xs text-muted-foreground font-medium">Tổng bài viết</div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-foreground mt-1">
-                {stats.total}
+              <div className="text-2xl font-bold tabular-nums text-foreground mt-1">
+                {stats.total.toLocaleString("vi-VN")}
               </div>
               <div className="text-[11px] text-muted-foreground mt-0.5">Toàn kỳ báo cáo</div>
             </div>
-            <div className="p-4 rounded-lg bg-muted/45 border border-border">
+            <div className="p-4 rounded-xl bg-muted/35 border border-border/60">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-medium">Tích cực</span>
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
-                {stats.positive}
+              <div className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
+                {stats.positive.toLocaleString("vi-VN")}
               </div>
-              <div className="text-[11px] font-mono text-muted-foreground tabular-nums mt-0.5">
-                {stats.total > 0 ? Math.round((stats.positive / stats.total) * 100) : 0}% tỷ trọng
+              <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                {stats.total > 0 ? ((stats.positive / stats.total) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) : 0}% tỷ trọng
               </div>
             </div>
-            <div className="p-4 rounded-lg bg-muted/45 border border-border">
+            <div className="p-4 rounded-xl bg-muted/35 border border-border/60">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-medium">Trung lập</span>
                 <span className="w-2 h-2 rounded-full bg-slate-400" />
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-foreground mt-1">
-                {stats.neutral}
+              <div className="text-2xl font-bold tabular-nums text-foreground mt-1">
+                {stats.neutral.toLocaleString("vi-VN")}
               </div>
-              <div className="text-[11px] font-mono text-muted-foreground tabular-nums mt-0.5">
-                {stats.total > 0 ? Math.round((stats.neutral / stats.total) * 100) : 0}% tỷ trọng
+              <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                {stats.total > 0 ? ((stats.neutral / stats.total) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) : 0}% tỷ trọng
               </div>
             </div>
-            <div className="p-4 rounded-lg bg-muted/45 border border-border">
+            <div className="p-4 rounded-xl bg-muted/35 border border-border/60">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground font-medium">Tiêu cực</span>
                 <span className="w-2 h-2 rounded-full bg-rose-500" />
               </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-1">
-                {stats.negative}
+              <div className="text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-400 mt-1">
+                {stats.negative.toLocaleString("vi-VN")}
               </div>
-              <div className="text-[11px] font-mono text-muted-foreground tabular-nums mt-0.5">
-                {stats.total > 0 ? Math.round((stats.negative / stats.total) * 100) : 0}% tỷ trọng
+              <div className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                {stats.total > 0 ? ((stats.negative / stats.total) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) : 0}% tỷ trọng
               </div>
             </div>
           </div>
@@ -281,8 +290,8 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
                     className="rounded-md font-normal text-xs px-2.5 py-0.5 gap-1.5"
                   >
                     <span>{kw.keyword}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                      {kw.count}
+                    <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                      {kw.count.toLocaleString("vi-VN")}
                     </span>
                   </Badge>
                 ))}
@@ -311,59 +320,112 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
         </div>
       ) : (
         <div className="space-y-4">
-          {reports.map((report) => (
-            <article key={report.id} className="surface-panel p-5 space-y-4">
-              <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-border">
-                <div className="space-y-0.5">
-                  <h3 className="font-bold text-sm text-foreground">
-                    {report.title || `Báo cáo định kỳ (${periodLabel(report.period).toLowerCase()})`}
-                  </h3>
-                  <div className="font-mono text-xs text-muted-foreground tabular-nums">
-                    {formatRange(report)}
+          {reports.map((report, idx) => {
+            const isExpanded = expandedReportIds[report.id] ?? idx === 0;
+            return (
+              <article key={report.id} className="surface-panel p-5 space-y-4">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedReportIds((prev) => ({
+                      ...prev,
+                      [report.id]: !isExpanded,
+                    }))
+                  }
+                  className="w-full text-left flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-border/70 group"
+                >
+                  <div className="space-y-0.5">
+                    <h3 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">
+                      {report.title || `Báo cáo định kỳ (${periodLabel(report.period).toLowerCase()})`}
+                    </h3>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      {formatRange(report)}
+                    </div>
                   </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="outline" className="rounded-md text-xs">
-                    Kỳ {periodLabel(report.period)}
-                  </Badge>
-                  {report.stats && (
-                    <>
-                      <Badge variant="secondary" className="rounded-md font-mono text-xs tabular-nums">
-                        Tổng: {report.stats.total}
-                      </Badge>
-                      <span className="px-2 py-0.5 rounded-md text-xs font-mono tabular-nums bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                        +{report.stats.positive}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-xs font-mono tabular-nums bg-muted text-muted-foreground border border-border">
-                        ={report.stats.neutral}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-xs font-mono tabular-nums bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20">
-                        -{report.stats.negative}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="outline" className="rounded-md text-xs">
+                      Kỳ {periodLabel(report.period)}
+                    </Badge>
+                    {report.stats && (
+                      <>
+                        <Badge variant="secondary" className="rounded-md text-xs tabular-nums">
+                          Tổng: {report.stats.total.toLocaleString("vi-VN")}
+                        </Badge>
+                        <span className="px-2 py-0.5 rounded-md text-xs tabular-nums bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                          +{report.stats.positive.toLocaleString("vi-VN")}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md text-xs tabular-nums bg-muted text-muted-foreground border border-border">
+                          ={report.stats.neutral.toLocaleString("vi-VN")}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md text-xs tabular-nums bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20">
+                          -{report.stats.negative.toLocaleString("vi-VN")}
+                        </span>
+                      </>
+                    )}
+                    <ChevronDown
+                      className={`w-4 h-4 ml-1 text-muted-foreground transition-transform duration-200 ${
+                        isExpanded ? "rotate-180" : ""
+                      }`}
+                    />
+                  </div>
+                </button>
 
-              <div className="bg-muted/25 border border-border rounded-lg p-5 max-h-[620px] overflow-y-auto">
+                {isExpanded && (
+                  <div className="bg-background/55 backdrop-blur-sm border border-border/60 rounded-xl p-5 sm:p-6 font-sans text-[13.5px] leading-[1.7] text-foreground/90">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
-                  className="prose prose-sm prose-slate dark:prose-invert max-w-none"
+                  className="space-y-3"
                   components={{
+                    h1: ({ ...props }) => (
+                      <h1 className="text-base font-bold text-foreground tracking-tight border-b border-border/60 pb-2 mb-3" {...props} />
+                    ),
+                    h2: ({ ...props }) => (
+                      <h2 className="text-[15px] font-bold text-foreground tracking-tight mt-4 mb-2" {...props} />
+                    ),
+                    h3: ({ ...props }) => (
+                      <h3 className="text-sm font-semibold text-foreground mt-3 mb-1.5" {...props} />
+                    ),
+                    h4: ({ ...props }) => (
+                      <h4 className="text-[13.5px] font-semibold text-foreground mt-2.5 mb-1" {...props} />
+                    ),
+                    p: ({ ...props }) => (
+                      <p className="leading-[1.7] text-foreground/90 my-2" {...props} />
+                    ),
+                    ul: ({ ...props }) => (
+                      <ul className="list-disc pl-5 space-y-1.5 my-2 text-foreground/90" {...props} />
+                    ),
+                    ol: ({ ...props }) => (
+                      <ol className="list-decimal pl-5 space-y-1.5 my-2 text-foreground/90" {...props} />
+                    ),
+                    li: ({ ...props }) => (
+                      <li className="leading-[1.65] pl-0.5" {...props} />
+                    ),
+                    strong: ({ ...props }) => (
+                      <strong className="font-semibold text-foreground" {...props} />
+                    ),
+                    blockquote: ({ ...props }) => (
+                      <blockquote className="border-l-2 border-primary/50 pl-3.5 py-0.5 my-2.5 text-muted-foreground italic" {...props} />
+                    ),
+                    hr: ({ ...props }) => (
+                      <hr className="border-border/60 my-4" {...props} />
+                    ),
+                    code: ({ ...props }) => (
+                      <code className="px-1.5 py-0.5 rounded bg-muted text-foreground text-xs font-mono" {...props} />
+                    ),
                     table: ({ ...props }) => (
-                      <div className="overflow-x-auto my-4 border border-border rounded-lg">
+                      <div className="overflow-x-auto my-4 border border-border/70 rounded-xl">
                         <table className="w-full text-left border-collapse text-xs" {...props} />
                       </div>
                     ),
                     th: ({ ...props }) => (
                       <th
-                        className="p-2.5 border-b border-border bg-muted font-semibold text-foreground"
+                        className="p-2.5 border-b border-border bg-muted/60 font-semibold text-foreground"
                         {...props}
                       />
                     ),
                     td: ({ ...props }) => (
                       <td
-                        className="p-2.5 border-b border-border/60 text-muted-foreground"
+                        className="p-2.5 border-b border-border/50 text-muted-foreground"
                         {...props}
                       />
                     ),
@@ -372,7 +434,7 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
                     ),
                     a: ({ ...props }) => (
                       <a
-                        className="text-primary hover:underline"
+                        className="text-primary font-medium hover:underline break-all"
                         target="_blank"
                         rel="noopener noreferrer"
                         {...props}
@@ -382,9 +444,11 @@ const ComprehensiveReport: React.FC<{ channel: ChannelType }> = ({ channel }) =>
                 >
                   {report.content}
                 </ReactMarkdown>
-              </div>
-            </article>
-          ))}
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

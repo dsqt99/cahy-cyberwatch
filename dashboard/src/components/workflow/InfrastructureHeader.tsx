@@ -1,167 +1,118 @@
 import React from "react";
-import { ExternalLink, Layers, RefreshCw, Settings, Workflow } from "lucide-react";
+import { Camera, Database, Layers, RefreshCw, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelType, POSTGRES_DB_INFO } from "@/lib/supabase";
-import type { DesktopStatusResponse } from "@/lib/desktopBridge";
+import type { AgentStatusResponse } from "@/lib/api/agent";
 
 interface InfrastructureHeaderProps {
   channel: ChannelType;
   isAdmin: boolean;
-  inDesktop: boolean;
   n8nOrigin: string;
-  desktopStatus: DesktopStatusResponse | null;
+  agentStatus: AgentStatusResponse | null;
   isRefreshingStatus: boolean;
   onRefresh: () => void;
 }
 
 const InfrastructureHeader: React.FC<InfrastructureHeaderProps> = ({
   channel,
-  isAdmin,
-  inDesktop,
   n8nOrigin,
-  desktopStatus,
+  agentStatus,
   isRefreshingStatus,
   onRefresh,
 }) => {
-  const foxOnline = Boolean(desktopStatus?.services.foxprofile.online);
-  const hookOnline = Boolean(desktopStatus?.services.webhook.online);
+  const foxOnline = Boolean(agentStatus?.services.foxprofile.online);
+  const hookOnline = Boolean(agentStatus?.services.webhook.online);
+  const hasApiKey = Boolean(agentStatus?.services.n8n.hasApiKey);
+
+  const items = [
+    {
+      label: "Máy chủ n8n",
+      icon: Server,
+      online: true,
+      badge: hasApiKey ? "Đã kết nối API" : "Chưa có API Key",
+      badgeWarn: !hasApiKey,
+      value: n8nOrigin.replace(/^https?:\/\//, ""),
+    },
+    {
+      label: "FoxProfile",
+      icon: Layers,
+      online: foxOnline,
+      badge: foxOnline ? "Trực tuyến" : "Ngoại tuyến",
+      badgeWarn: !foxOnline,
+      value: foxOnline
+        ? `${agentStatus?.services.foxprofile.profilesCount || 0} profile · ${agentStatus?.services.foxprofile.runningCount || 0} đang mở`
+        : "foxprofile:8010",
+    },
+    {
+      label: "Bằng chứng số",
+      icon: Camera,
+      online: hookOnline,
+      badge: hookOnline ? "Sẵn sàng" : "Ngoại tuyến",
+      badgeWarn: !hookOnline,
+      value: hookOnline
+        ? `${(agentStatus?.captureStats.totalSuccess || 0).toLocaleString("vi-VN")} ảnh · ${agentStatus?.captureStats.activeJobs || 0} đang chạy`
+        : "cahy_agent:5680",
+    },
+    {
+      label: "Cơ sở dữ liệu",
+      icon: Database,
+      online: true,
+      badge: `Kênh ${channel === "ANTT" ? "ANTT" : "Phản động"}`,
+      badgeWarn: false,
+      value: POSTGRES_DB_INFO.replace(/^postgresql:\/\//i, ""),
+    },
+  ];
 
   return (
-    <div className="surface-panel p-5 space-y-5">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Workflow className="w-4 h-4 text-primary" strokeWidth={1.75} />
-            <h2 className="text-base font-bold tracking-tight text-foreground">
-              Trung tâm Điều phối Tự động hóa n8n & Antidetect
-            </h2>
-            <span className="px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">
-              Kênh: {channel}
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      {items.map(({ label, icon: Icon, badge, badgeWarn, value }, idx) => (
+        <div
+          key={label}
+          className="surface-panel px-4 py-3 flex flex-col justify-between gap-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Icon className="w-3.5 h-3.5 text-primary/80 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">{label}</span>
             </span>
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">
-            Điều khiển tập trung luồng thu thập dữ liệu, tác chiến phản bác AI, báo cáo xu hướng, trình duyệt FoxProfile và chụp bằng chứng số.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            disabled={isRefreshingStatus}
-            className="h-8 text-xs gap-1.5 tactile-press"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingStatus ? "animate-spin" : ""}`} strokeWidth={1.75} />
-            <span>Làm mới</span>
-          </Button>
-          {inDesktop && isAdmin && (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void window.cyberwatchDesktop?.switchWorkspace("foxprofile")}
-                className="h-8 text-xs gap-1.5 tactile-press"
-              >
-                <Layers className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} />
-                <span>FoxProfile</span>
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => void window.cyberwatchDesktop?.switchWorkspace("n8n")}
-                className="h-8 text-xs gap-1.5 tactile-press"
-              >
-                <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Mở n8n Studio</span>
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void window.cyberwatchDesktop?.switchWorkspace("settings")}
-                className="h-8 text-xs gap-1.5 tactile-press"
-              >
-                <Settings className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Cấu hình Trạm</span>
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* 4 Service Health Telemetry Nodes */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        <div className="p-3.5 rounded-lg bg-muted/40 border border-border space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-medium">n8n Orchestrator</span>
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              Trực tuyến
-            </span>
-          </div>
-          <div className="text-xs font-mono font-semibold text-foreground truncate">{n8nOrigin}</div>
-          <div className="text-[11px] text-muted-foreground">Webhook & Public REST API v1</div>
-        </div>
-
-        <div className="p-3.5 rounded-lg bg-muted/40 border border-border space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-medium">PostgreSQL Data Core</span>
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              Đồng bộ
-            </span>
-          </div>
-          <div className="text-xs font-mono font-semibold text-foreground truncate">
-            {`postgresql://${POSTGRES_DB_INFO}`}
-          </div>
-          <div className="text-[11px] text-muted-foreground">
-            Phiên: {isAdmin ? "Quản trị viên (Admin)" : "Theo dõi (Guest)"}
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-lg bg-muted/40 border border-border space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-medium">FoxProfile Antidetect</span>
             <span
-              className={`inline-flex items-center gap-1 font-mono text-[11px] ${
-                foxOnline ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
+              className={`inline-flex items-center gap-1 text-[11px] font-medium shrink-0 ${
+                badgeWarn
+                  ? "text-amber-600 dark:text-amber-400"
+                  : "text-emerald-600 dark:text-emerald-400"
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${foxOnline ? "bg-emerald-500" : "bg-amber-500"}`} />
-              {foxOnline ? "Trực tuyến" : "Chưa kết nối"}
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  badgeWarn ? "bg-amber-500" : "bg-emerald-500"
+                }`}
+              />
+              {badge}
             </span>
           </div>
-          <div className="text-xs font-mono font-semibold text-foreground tabular-nums">
-            {foxOnline
-              ? `${desktopStatus?.services.foxprofile.profilesCount || 0} profiles (${
-                  desktopStatus?.services.foxprofile.runningCount || 0
-                } đang mở)`
-              : "127.0.0.1:8010"}
-          </div>
-          <div className="text-[11px] text-muted-foreground">Camoufox Fingerprint Engine</div>
-        </div>
 
-        <div className="p-3.5 rounded-lg bg-muted/40 border border-border space-y-1">
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="font-medium">Webhook Bằng chứng số</span>
-            <span
-              className={`inline-flex items-center gap-1 font-mono text-[11px] ${
-                hookOnline ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
-              }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${hookOnline ? "bg-emerald-500" : "bg-slate-400"}`} />
-              {hookOnline ? ":5680" : "Web Mode"}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-foreground tabular-nums truncate">
+              {value}
             </span>
+            {idx === items.length - 1 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onRefresh}
+                disabled={isRefreshingStatus}
+                title="Làm mới trạng thái hạ tầng"
+                className="h-6 w-6 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isRefreshingStatus ? "animate-spin" : ""}`}
+                  strokeWidth={1.75}
+                />
+              </Button>
+            )}
           </div>
-          <div className="text-xs font-mono font-semibold text-foreground tabular-nums">
-            {hookOnline
-              ? `${desktopStatus?.captureStats.totalSuccess || 0} ảnh / ${
-                  desktopStatus?.captureStats.activeJobs || 0
-                } hàng đợi`
-              : "Chạy trên CAHY Desktop"}
-          </div>
-          <div className="text-[11px] font-mono text-muted-foreground">screenshot_* & export_fb_cookie</div>
         </div>
-      </div>
+      ))}
     </div>
   );
 };

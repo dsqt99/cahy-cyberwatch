@@ -1,5 +1,5 @@
 // Authentication, profiles, and user management routes.
-const { signToken, verifyToken } = require('../auth');
+const { signToken, verifyToken, requireAdmin } = require('../auth');
 const { sendJson, readJsonBody } = require('../http');
 
 async function handleAuthRoutes({ req, res, pathname, pool }) {
@@ -48,8 +48,8 @@ async function handleAuthRoutes({ req, res, pathname, pool }) {
       return true;
     }
     const r = await pool.query(
-      'SELECT id, email, full_name, avatar_url, role FROM app_users WHERE id = $1 AND is_active = TRUE LIMIT 1',
-      [claims.sub],
+      'SELECT id, email, full_name, avatar_url, role FROM app_users WHERE (id::text = $1 OR LOWER(email) = LOWER($1)) AND is_active = TRUE LIMIT 1',
+      [String(claims.sub)],
     );
     if (r.rowCount === 0) {
       sendJson(res, 401, { ok: false, error: 'Tài khoản không tồn tại hoặc đã khóa.' });
@@ -74,6 +74,7 @@ async function handleAuthRoutes({ req, res, pathname, pool }) {
   }
 
   if (pathname === '/api/users' && req.method === 'GET') {
+    if (!requireAdmin(req, res)) return true;
     const r = await pool.query(
       'SELECT id, email, full_name, avatar_url, role, is_active, created_at FROM app_users ORDER BY created_at ASC',
     );
@@ -82,6 +83,7 @@ async function handleAuthRoutes({ req, res, pathname, pool }) {
   }
 
   if (pathname === '/api/users' && req.method === 'POST') {
+    if (!requireAdmin(req, res)) return true;
     const body = await readJsonBody(req);
     const email = String(body.email || '').trim().toLowerCase();
     const password = String(body.password || 'CAHY@2026');

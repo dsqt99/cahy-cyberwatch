@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChannelType, NewsItem, getStartDate, newsService } from "@/lib/supabase";
 import { completionPercent, sentimentSummary as summarizeSentiments } from "@/lib/dashboardMetrics.mjs";
 import type {
+  CustomDateRange,
   DailyTrend,
   DashboardStats,
   KeywordStat,
@@ -11,7 +12,11 @@ import type {
 
 export type AnalyticsPayload = Awaited<ReturnType<typeof newsService.getAnalytics>>;
 
-export function useDashboardData(channel: ChannelType, timeRange: TimeRangeValue) {
+export function useDashboardData(
+  channel: ChannelType,
+  timeRange: TimeRangeValue,
+  customRange?: CustomDateRange
+) {
   const [newsData, setNewsData] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -35,7 +40,9 @@ export function useDashboardData(channel: ChannelType, timeRange: TimeRangeValue
 
   useEffect(() => {
     let cancelled = false;
-    const key = `${channel}:${timeRange}`;
+    const rangeSuffix =
+      timeRange === "custom" ? `${customRange?.startDate || ""}:${customRange?.endDate || ""}` : timeRange;
+    const key = `${channel}:${rangeSuffix}`;
     const sameScope = snapshotKey.current === key;
     setLoading(!sameScope);
     setRefreshing(sameScope);
@@ -57,16 +64,24 @@ export function useDashboardData(channel: ChannelType, timeRange: TimeRangeValue
         const [recent, totals, keywords, aggregate] = await Promise.all([
           newsService.getAllNews(50, channel),
           newsService.getDashboardStats(channel),
-          newsService.getKeywordStats(timeRange, channel),
-          newsService.getAnalytics(timeRange, channel),
+          newsService.getKeywordStats(timeRange, channel, customRange),
+          newsService.getAnalytics(timeRange, channel, customRange),
         ]);
         if (cancelled) return;
 
         const byDate = new Map(aggregate.trends.map((row) => [row.date, row]));
-        const start = getStartDate(timeRange);
-        if (start) {
-          const now = new Date();
-          for (const date = new Date(start); date <= now; date.setDate(date.getDate() + 1)) {
+        const start =
+          timeRange === "custom" && customRange?.startDate
+            ? new Date(`${customRange.startDate}T00:00:00`)
+            : timeRange === "custom"
+              ? null
+              : getStartDate(timeRange);
+        const end =
+          timeRange === "custom" && customRange?.endDate
+            ? new Date(`${customRange.endDate}T23:59:59`)
+            : new Date();
+        if (start && !Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
+          for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
             const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
               date.getDate()
             ).padStart(2, "0")}`;
@@ -119,7 +134,7 @@ export function useDashboardData(channel: ChannelType, timeRange: TimeRangeValue
     return () => {
       cancelled = true;
     };
-  }, [channel, timeRange, refreshVersion]);
+  }, [channel, timeRange, customRange?.startDate, customRange?.endDate, refreshVersion]);
 
   const refreshData = () => setRefreshVersion((v) => v + 1);
 

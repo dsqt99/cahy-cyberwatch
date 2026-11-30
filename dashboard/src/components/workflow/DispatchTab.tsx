@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
 import { ChannelType, TrendPeriod, n8nFetch } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/desktopBridge";
+import { getN8nWebhookBaseSync } from "@/lib/api/agent";
 
 interface ActionAuditEntry {
   id: string;
@@ -225,27 +225,28 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="surface-panel p-5 space-y-3.5">
-          <div>
-            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Send className="w-4 h-4 text-primary" strokeWidth={1.75} />
-              <span>Nạp URL Hàng loạt vào Hàng đợi Thu thập</span>
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Gửi danh sách bài viết tới workflow{" "}
-              <code className="font-mono text-foreground">add-link-to-pending-queue</code> để bóc tách và chụp bằng chứng.
-            </p>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+        <div className="surface-panel p-5 flex flex-col justify-between space-y-3.5 h-full">
+          <div className="space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Send className="w-4 h-4 text-primary" strokeWidth={1.75} />
+                <span>Nạp URL vào Hàng đợi Thu thập</span>
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Gửi danh sách bài viết để tự động bóc tách và chụp bằng chứng.
+              </p>
+            </div>
+            <Textarea
+              rows={3}
+              value={batchUrlsText}
+              onChange={(e) => setBatchUrlsText(e.target.value)}
+              placeholder={"https://www.facebook.com/share/p/...\nhttps://vnexpress.net/..."}
+              className="font-mono text-xs bg-background/70"
+            />
           </div>
-          <Textarea
-            rows={4}
-            value={batchUrlsText}
-            onChange={(e) => setBatchUrlsText(e.target.value)}
-            placeholder={"https://www.facebook.com/share/p/...\nhttps://vnexpress.net/..."}
-            className="font-mono text-xs bg-background"
-          />
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground">Mỗi dòng 1 đường dẫn URL (http/https)</span>
+            <span className="text-[11px] text-muted-foreground">Mỗi dòng 1 đường dẫn (http/https)</span>
             <Button
               size="sm"
               onClick={() => void handleBatchEnqueue()}
@@ -267,7 +268,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
           </div>
         </div>
 
-        <div className="surface-panel p-5 space-y-3.5">
+        <div className="surface-panel p-5 flex flex-col justify-between space-y-3.5 h-full">
           <div>
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <FileSearch className="w-4 h-4 text-primary" strokeWidth={1.75} />
@@ -277,28 +278,30 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               Kiểm tra trực tiếp workflow <code className="font-mono text-foreground">get-post-content</code> trên n8n.
             </p>
           </div>
-          <div className="flex gap-2">
-            <Input
-              value={extractUrlInput}
-              onChange={(e) => setExtractUrlInput(e.target.value)}
-              placeholder="Nhập link bài viết Facebook hoặc Báo điện tử..."
-              className="h-9 text-xs font-mono bg-background"
-            />
-            <Button
-              size="sm"
-              onClick={() => void handleExtractPostContent()}
-              disabled={isExtracting}
-              variant="secondary"
-              className="shrink-0 h-9 text-xs tactile-press"
-            >
-              {isExtracting ? "Đang tách..." : "Trích xuất"}
-            </Button>
-          </div>
-          {extractedPreview && (
-            <div className="p-3 rounded-lg bg-muted/45 border border-border max-h-36 overflow-y-auto text-xs text-foreground whitespace-pre-wrap leading-relaxed">
-              {extractedPreview}
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <Input
+                value={extractUrlInput}
+                onChange={(e) => setExtractUrlInput(e.target.value)}
+                placeholder="Nhập link bài viết Facebook hoặc Báo điện tử..."
+                className="h-9 text-xs bg-background/70"
+              />
+              <Button
+                size="sm"
+                onClick={() => void handleExtractPostContent()}
+                disabled={isExtracting}
+                variant="secondary"
+                className="shrink-0 h-9 text-xs tactile-press"
+              >
+                {isExtracting ? "Đang tách..." : "Trích xuất"}
+              </Button>
             </div>
-          )}
+            {extractedPreview && (
+              <div className="p-3 rounded-lg bg-muted/45 border border-border max-h-36 overflow-y-auto text-xs text-foreground whitespace-pre-wrap leading-relaxed">
+                {extractedPreview}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

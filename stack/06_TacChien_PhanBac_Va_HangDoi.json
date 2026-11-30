@@ -1,5 +1,5 @@
 {
-  "name": "Tác chiến Phản bác AI & Hàng đợi Thu thập",
+  "name": "06. Tác chiến - Phản bác AI & Hàng đợi Thu thập",
   "nodes": [
     {
       "parameters": {
@@ -12,7 +12,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, -420],
+      "position": [
+        -460,
+        -420
+      ],
       "id": "cahy-queue-wh-01",
       "name": "Webhook Add Link Queue",
       "webhookId": "cahy-add-link-queue-wh"
@@ -23,7 +26,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-160, -420],
+      "position": [
+        -160,
+        -420
+      ],
       "id": "cahy-queue-code-02",
       "name": "Enqueue URL to Supabase"
     },
@@ -34,7 +40,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, -420],
+      "position": [
+        140,
+        -420
+      ],
       "id": "cahy-queue-resp-03",
       "name": "Respond Add Link Queue"
     },
@@ -49,7 +58,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, -220],
+      "position": [
+        -460,
+        -220
+      ],
       "id": "cahy-extract-wh-04",
       "name": "Webhook Get Post Content",
       "webhookId": "cahy-get-post-content-wh"
@@ -60,7 +72,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-160, -220],
+      "position": [
+        -160,
+        -220
+      ],
       "id": "cahy-extract-code-05",
       "name": "Extract Webpage Text"
     },
@@ -71,7 +86,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, -220],
+      "position": [
+        140,
+        -220
+      ],
       "id": "cahy-extract-resp-06",
       "name": "Respond Post Content"
     },
@@ -86,7 +104,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, -20],
+      "position": [
+        -460,
+        -20
+      ],
       "id": "cahy-genrebut-wh-07",
       "name": "Webhook Generate Rebuttals",
       "webhookId": "cahy-generate-rebuttals-wh"
@@ -97,7 +118,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-160, -20],
+      "position": [
+        -160,
+        -20
+      ],
       "id": "cahy-genrebut-code-08",
       "name": "Generate 3 Rebuttal Scenarios"
     },
@@ -108,7 +132,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, -20],
+      "position": [
+        140,
+        -20
+      ],
       "id": "cahy-genrebut-resp-09",
       "name": "Respond Rebuttal Scenarios"
     },
@@ -123,7 +150,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, 180],
+      "position": [
+        -460,
+        180
+      ],
       "id": "cahy-genimg-wh-10",
       "name": "Webhook Generate Rebuttal Image",
       "webhookId": "cahy-generate-rebuttal-image-wh"
@@ -134,7 +164,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-160, 180],
+      "position": [
+        -160,
+        180
+      ],
       "id": "cahy-genimg-code-11",
       "name": "Generate Illustration via OpenAI"
     },
@@ -145,7 +178,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 180],
+      "position": [
+        140,
+        180
+      ],
       "id": "cahy-genimg-resp-12",
       "name": "Respond Rebuttal Image"
     },
@@ -160,7 +196,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, 380],
+      "position": [
+        -460,
+        380
+      ],
       "id": "cahy-postman-wh-13",
       "name": "Webhook Post Rebuttal Manual",
       "webhookId": "cahy-post-rebuttal-manual-wh"
@@ -176,7 +215,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, 540],
+      "position": [
+        -460,
+        540
+      ],
       "id": "cahy-postreb-wh-14",
       "name": "Webhook Post Rebuttal",
       "webhookId": "cahy-post-rebuttal-wh"
@@ -187,7 +229,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-160, 460],
+      "position": [
+        -160,
+        460
+      ],
       "id": "cahy-postreb-code-15",
       "name": "Mark Rebuttal Published"
     },
@@ -198,7 +243,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 460],
+      "position": [
+        140,
+        460
+      ],
       "id": "cahy-postreb-resp-16",
       "name": "Respond Rebuttal Published"
     },
@@ -213,7 +261,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, 740],
+      "position": [
+        -460,
+        740
+      ],
       "id": "cahy-runreb-wh-17",
       "name": "Webhook Run Auto Rebuttal",
       "webhookId": "cahy-run-rebuttal-wh"
@@ -224,7 +275,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-160, 740],
+      "position": [
+        -160,
+        740
+      ],
       "id": "cahy-runreb-code-18",
       "name": "Draft Daily Rebuttal to Supabase"
     },
@@ -235,7 +289,10 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 740],
+      "position": [
+        140,
+        740
+      ],
       "id": "cahy-runreb-resp-19",
       "name": "Respond Auto Rebuttal"
     },
@@ -250,7 +307,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, 940],
+      "position": [
+        -460,
+        940
+      ],
       "id": "cahy-runcmt-wh-20",
       "name": "Webhook Run Auto Comment",
       "webhookId": "cahy-run-comment-wh"
@@ -266,7 +326,10 @@
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [-460, 1100],
+      "position": [
+        -460,
+        1100
+      ],
       "id": "cahy-runacmt-wh-21",
       "name": "Webhook Run Single Comment",
       "webhookId": "cahy-run-single-comment-wh"
@@ -277,7 +340,10 @@
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-160, 1020],
+      "position": [
+        -160,
+        1020
+      ],
       "id": "cahy-runcmt-code-22",
       "name": "Dispatch Comment & Update Status"
     },
@@ -288,59 +354,190 @@
       },
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [140, 1020],
+      "position": [
+        140,
+        1020
+      ],
       "id": "cahy-runcmt-resp-23",
       "name": "Respond Comment Trigger"
     }
   ],
   "connections": {
     "Webhook Add Link Queue": {
-      "main": [[{ "node": "Enqueue URL to Supabase", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Enqueue URL to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Enqueue URL to Supabase": {
-      "main": [[{ "node": "Respond Add Link Queue", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Add Link Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Get Post Content": {
-      "main": [[{ "node": "Extract Webpage Text", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Extract Webpage Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Extract Webpage Text": {
-      "main": [[{ "node": "Respond Post Content", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Post Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Generate Rebuttals": {
-      "main": [[{ "node": "Generate 3 Rebuttal Scenarios", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Generate 3 Rebuttal Scenarios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generate 3 Rebuttal Scenarios": {
-      "main": [[{ "node": "Respond Rebuttal Scenarios", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Rebuttal Scenarios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Generate Rebuttal Image": {
-      "main": [[{ "node": "Generate Illustration via OpenAI", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Generate Illustration via OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generate Illustration via OpenAI": {
-      "main": [[{ "node": "Respond Rebuttal Image", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Rebuttal Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Post Rebuttal Manual": {
-      "main": [[{ "node": "Mark Rebuttal Published", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Mark Rebuttal Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Post Rebuttal": {
-      "main": [[{ "node": "Mark Rebuttal Published", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Mark Rebuttal Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Mark Rebuttal Published": {
-      "main": [[{ "node": "Respond Rebuttal Published", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Rebuttal Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Run Auto Rebuttal": {
-      "main": [[{ "node": "Draft Daily Rebuttal to Supabase", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Draft Daily Rebuttal to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Draft Daily Rebuttal to Supabase": {
-      "main": [[{ "node": "Respond Auto Rebuttal", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Auto Rebuttal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Run Auto Comment": {
-      "main": [[{ "node": "Dispatch Comment & Update Status", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Dispatch Comment & Update Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Webhook Run Single Comment": {
-      "main": [[{ "node": "Dispatch Comment & Update Status", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Dispatch Comment & Update Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Dispatch Comment & Update Status": {
-      "main": [[{ "node": "Respond Comment Trigger", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Respond Comment Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,

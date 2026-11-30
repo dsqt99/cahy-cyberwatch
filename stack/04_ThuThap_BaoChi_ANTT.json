@@ -1,6 +1,6 @@
 {
   "id": "qd3oBJpB7JuGG3vo",
-  "name": "Theo dõi tin tức Báo chí",
+  "name": "04. Thu thập - Báo chí điện tử (ANTT)",
   "description": null,
   "active": false,
   "activeVersionId": null,
@@ -787,7 +787,7 @@
         "operation": "executeQuery",
         "query": "INSERT INTO news (source_id, content, link, publish_date, sentiment_id, summary, keywords, screenshot, channel) VALUES ($1::uuid, $2, $3, COALESCE(NULLIF($4, '')::timestamp, CURRENT_TIMESTAMP), $5::uuid, $6, $7, $8, 'ANTT') RETURNING *",
         "options": {
-          "queryReplacement": "={{ [ $('news URL').item.json.source_id, `Tiêu đề: ${$('WebpageContentExtractor').item.json.title}\\n\\nNội dung: ${$('WebpageContentExtractor').item.json.textContent}`, $('news URL').item.json.url, String($('WebpageContentExtractor').first().json.publishedTime || $('news URL').first().json.date || ''), $('get_sentimentId').item.json.id, $('OpenAI').item.json.message.content.summary, $('OpenAI').item.json.message.content.keywords.join(', '), $('screenshot1').item.json.outputFilePath?.length > 0 ? `http://localhost:5678/webhook/screenshot-file?path=${$('screenshot1').item.json.outputFilePath[0].split(/[/\\\\]/).slice(-2).join('/')}` : '' ] }}"
+          "queryReplacement": "={{ [ $('news URL').item.json.source_id, `Tiêu đề: ${$('WebpageContentExtractor').item.json.title}\\n\\nNội dung: ${$('WebpageContentExtractor').item.json.textContent}`, $('news URL').item.json.url, String($('WebpageContentExtractor').first().json.publishedTime || $('news URL').first().json.date || ''), $('get_sentimentId').item.json.id, $('OpenAI').item.json.message.content.summary, $('OpenAI').item.json.message.content.keywords.join(', '), $('screenshot1').item.json.outputFilePath?.length > 0 ? `/webhook/screenshot-file?path=${$('screenshot1').item.json.outputFilePath[0].split(/[/\\\\]/).slice(-2).join('/')}` : '' ] }}"
         }
       },
       "credentials": {
@@ -807,7 +807,7 @@
         1216
       ],
       "parameters": {
-        "url": "http://127.0.0.1:5678/webhook/screenshot_news",
+        "url": "http://cahy_agent:5680/webhook/screenshot_news",
         "sendBody": true,
         "bodyParameters": {
           "parameters": [
@@ -825,7 +825,16 @@
             }
           ]
         },
-        "options": {}
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cahy-token",
+              "value": "={{ $env.WEBHOOK_TOKEN || '' }}"
+            }
+          ]
+        }
       }
     }
   ],

@@ -55,9 +55,9 @@ const KeywordChart: React.FC<KeywordChartProps> = ({ data, onSelect }) => {
                   {item.keyword}
                 </span>
               </div>
-              <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums">
-                <span className="font-semibold text-foreground">{item.count}</span>
-                <span className="text-[11px] text-muted-foreground w-12 text-right">
+              <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                <span className="font-semibold text-foreground">{item.count.toLocaleString("vi-VN")}</span>
+                <span className="text-[11px] text-muted-foreground w-10 text-right">
                   lượt
                 </span>
               </div>

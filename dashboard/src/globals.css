@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    --background: 210 25% 97.5%;
+    --background: 214 38% 96.5%;
     --foreground: 222 47% 11%;
 
     --card: 0 0% 100%;
@@ -17,72 +17,72 @@
     --primary: 221 83% 50%;
     --primary-foreground: 210 40% 98%;
 
-    --secondary: 214 25% 94%;
+    --secondary: 214 32% 93%;
     --secondary-foreground: 222 47% 14%;
 
-    --muted: 214 25% 94.5%;
-    --muted-foreground: 215 18% 42%;
+    --muted: 214 28% 93%;
+    --muted-foreground: 215 18% 40%;
 
-    --accent: 214 32% 93%;
+    --accent: 214 36% 92%;
     --accent-foreground: 222 47% 11%;
 
     --destructive: 0 76% 52%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 214 24% 88.5%;
-    --input: 214 24% 87%;
+    --border: 214 26% 87%;
+    --input: 214 26% 86%;
     --ring: 221 83% 50%;
 
-    --radius: 0.625rem;
+    --radius: 0.75rem;
 
-    --chrome: 214 22% 92.5%;
+    --chrome: 214 34% 94%;
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 222 35% 18%;
     --sidebar-primary: 221 83% 50%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 214 30% 95%;
+    --sidebar-accent: 214 32% 94%;
     --sidebar-accent-foreground: 222 47% 11%;
-    --sidebar-border: 214 24% 89%;
+    --sidebar-border: 214 26% 88%;
     --sidebar-ring: 221 83% 50%;
   }
 
   .dark {
-    --background: 222 42% 6.5%;
+    --background: 222 47% 6%;
     --foreground: 210 35% 96%;
 
-    --card: 222 35% 9.5%;
+    --card: 222 38% 10.5%;
     --card-foreground: 210 35% 96%;
 
-    --popover: 222 36% 10%;
+    --popover: 222 38% 11%;
     --popover-foreground: 210 35% 96%;
 
     --primary: 217 91% 60%;
     --primary-foreground: 222 47% 8%;
 
-    --secondary: 218 28% 15%;
+    --secondary: 218 30% 15%;
     --secondary-foreground: 210 35% 94%;
 
-    --muted: 218 28% 14.5%;
-    --muted-foreground: 215 18% 64%;
+    --muted: 218 28% 15%;
+    --muted-foreground: 215 18% 66%;
 
-    --accent: 218 28% 16%;
+    --accent: 218 30% 17%;
     --accent-foreground: 210 35% 96%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 218 25% 17.5%;
-    --input: 218 25% 18.5%;
+    --border: 218 26% 20%;
+    --input: 218 26% 21%;
     --ring: 217 91% 60%;
 
-    --chrome: 224 45% 5%;
-    --sidebar-background: 222 40% 8%;
-    --sidebar-foreground: 214 28% 88%;
+    --chrome: 224 46% 5.5%;
+    --sidebar-background: 222 42% 8%;
+    --sidebar-foreground: 214 28% 90%;
     --sidebar-primary: 217 91% 60%;
     --sidebar-primary-foreground: 222 47% 8%;
-    --sidebar-accent: 218 28% 14%;
+    --sidebar-accent: 218 28% 15%;
     --sidebar-accent-foreground: 210 35% 96%;
-    --sidebar-border: 218 25% 16%;
+    --sidebar-border: 218 25% 18%;
     --sidebar-ring: 217 91% 60%;
   }
 }
@@ -98,10 +98,21 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground font-sans antialiased;
+    background-image:
+      radial-gradient(62% 48% at 10% 0%, hsl(217 91% 60% / 0.12), transparent 65%),
+      radial-gradient(48% 42% at 92% 6%, hsl(194 90% 50% / 0.09), transparent 62%),
+      radial-gradient(50% 45% at 50% 100%, hsl(221 83% 50% / 0.06), transparent 70%);
+    background-attachment: fixed;
   }
 
-  /* Keyboard focus ring for every control; mouse clicks stay clean */
+  .dark body {
+    background-image:
+      radial-gradient(60% 48% at 12% 0%, hsl(217 91% 58% / 0.16), transparent 66%),
+      radial-gradient(46% 42% at 90% 8%, hsl(192 85% 48% / 0.11), transparent 62%),
+      radial-gradient(55% 45% at 50% 100%, hsl(222 80% 45% / 0.12), transparent 70%);
+  }
+
   :where(a, button, [role="button"], [role="tab"], [role="menuitem"], summary, [tabindex]:not([tabindex="-1"])):focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
@@ -113,23 +124,41 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Dashboard card: single 12px surface (was a 20px double-bezel; too heavy for dense data UI).
-     Class names kept so call sites stay untouched. */
-  .doppelrand-shell {
-    @apply relative rounded-xl border border-border/80 bg-card shadow-[0_1px_2px_hsl(var(--foreground)/0.04)] transition-colors duration-200 motion-reduce:transition-none;
+  /* Liquid Glass primary card surface */
+  .surface-panel {
+    @apply rounded-2xl bg-white/70 dark:bg-slate-900/55 text-card-foreground backdrop-blur-2xl backdrop-saturate-150 border border-white/80 dark:border-white/[0.11] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.04] transition-all duration-200 motion-reduce:transition-none;
+    box-shadow:
+      0 10px 30px -12px rgba(15, 23, 42, 0.09),
+      0 2px 8px -2px rgba(15, 23, 42, 0.04),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.92);
     transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
-  .doppelrand-shell:hover {
-    @apply border-border;
+  .dark .surface-panel {
+    box-shadow:
+      0 14px 38px -12px rgba(0, 0, 0, 0.55),
+      0 2px 10px -2px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.13);
+  }
+
+  .liquid-card {
+    @apply surface-panel hover:-translate-y-[1px];
+  }
+
+  .doppelrand-shell {
+    @apply surface-panel relative;
   }
 
   .doppelrand-core {
-    @apply rounded-xl bg-card text-card-foreground p-5 h-full flex flex-col justify-between;
+    @apply rounded-2xl text-card-foreground p-5 h-full flex flex-col justify-between;
   }
 
-  .surface-panel {
-    @apply bg-card text-card-foreground border border-border/80 rounded-xl shadow-[0_2px_8px_rgba(15,23,42,0.04)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.35)] shadow-[inset_0_1px_1px_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)];
+  .liquid-chrome {
+    @apply bg-white/55 dark:bg-slate-950/55 backdrop-blur-2xl backdrop-saturate-150;
+  }
+
+  .liquid-pill {
+    @apply bg-white/75 dark:bg-slate-900/65 backdrop-blur-xl border border-white/80 dark:border-white/[0.12] shadow-[0_2px_10px_-2px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[0_4px_14px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.1)];
   }
 
   .tactile-press {
@@ -137,11 +166,10 @@
   }
 
   .eyebrow-tag {
-    @apply font-mono text-[9.5px] uppercase tracking-[0.18em] font-bold;
+    @apply text-[10px] uppercase tracking-[0.16em] font-semibold;
   }
 }
 
-/* Custom subtle scrollbars for operational density */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -152,7 +180,7 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
+  background: hsl(var(--border) / 0.8);
   border-radius: 9999px;
 }
 
@@ -160,7 +188,6 @@
   background: hsl(var(--muted-foreground) / 0.45);
 }
 
-/* Hide number input arrows cleanly */
 .hide-arrows::-webkit-outer-spin-button,
 .hide-arrows::-webkit-inner-spin-button {
   -webkit-appearance: none;
