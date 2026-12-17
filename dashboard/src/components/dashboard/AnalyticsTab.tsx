@@ -45,9 +45,18 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
 }) => {
   if (loading) {
     return (
-      <p role="status" className="p-5 text-muted-foreground">
-        Đang tải phân tích…
-      </p>
+      <div role="status" aria-label="Đang tải phân tích" className="space-y-5 animate-pulse">
+        <div className="grid gap-4 md:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="surface-panel p-4 h-24 space-y-2.5">
+              <div className="h-3.5 w-32 rounded bg-muted" />
+              <div className="h-7 w-20 rounded bg-muted" />
+              <div className="h-3 w-40 rounded bg-muted/70" />
+            </div>
+          ))}
+        </div>
+        <div className="surface-panel p-5 h-80" />
+      </div>
     );
   }
 
@@ -119,16 +128,16 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
               >
                 <defs>
                   <linearGradient id="anGradPos" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.34} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
+                    <stop offset="0%" stopColor="hsl(var(--chart-positive))" stopOpacity={0.34} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-positive))" stopOpacity={0.01} />
                   </linearGradient>
                   <linearGradient id="anGradNeu" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#94a3b8" stopOpacity={0.26} />
-                    <stop offset="95%" stopColor="#94a3b8" stopOpacity={0.01} />
+                    <stop offset="0%" stopColor="hsl(var(--chart-neutral))" stopOpacity={0.26} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-neutral))" stopOpacity={0.01} />
                   </linearGradient>
                   <linearGradient id="anGradNeg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f43f5e" stopOpacity={0.38} />
-                    <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.01} />
+                    <stop offset="0%" stopColor="hsl(var(--chart-negative))" stopOpacity={0.38} />
+                    <stop offset="95%" stopColor="hsl(var(--chart-negative))" stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="hsl(var(--border) / 0.45)" />
@@ -159,7 +168,7 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                       const total = visibleItems.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
                       const formattedDate = String(label).split("-").reverse().join("/");
                       return (
-                        <div className="bg-popover/95 backdrop-blur-xl text-popover-foreground p-3 border border-border/80 rounded-xl shadow-2xl text-xs space-y-2 min-w-[175px]">
+                        <div className="popover-surface p-3 text-xs space-y-2 min-w-[175px]">
                           <p className="font-semibold text-foreground border-b border-border/50 pb-1.5">
                             Ngày {formattedDate}
                           </p>
@@ -189,30 +198,30 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                     return null;
                   }}
                 />
-                <Area type="monotone" dataKey="Tích cực" stroke="#10b981" strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5} fill="url(#anGradPos)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
-                <Area type="monotone" dataKey="Trung lập" stroke="#94a3b8" strokeWidth={dailyTrends.length > 90 ? 1.65 : 2.25} fill="url(#anGradNeu)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
-                <Area type="monotone" dataKey="Tiêu cực" stroke="#f43f5e" strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5} fill="url(#anGradNeg)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
-                <Area type="monotone" dataKey="Chưa phân loại" stroke="#f59e0b" strokeWidth={dailyTrends.length > 90 ? 1.4 : 2} fillOpacity={0.05} fill="#f59e0b" hide={dailyTrends.every((d) => !d["Chưa phân loại"])} />
+                <Area type="monotone" dataKey="Tích cực" stroke="hsl(var(--chart-positive))" strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5} fill="url(#anGradPos)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
+                <Area type="monotone" dataKey="Trung lập" stroke="hsl(var(--chart-neutral))" strokeWidth={dailyTrends.length > 90 ? 1.65 : 2.25} fill="url(#anGradNeu)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
+                <Area type="monotone" dataKey="Tiêu cực" stroke="hsl(var(--chart-negative))" strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5} fill="url(#anGradNeg)" activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }} />
+                <Area type="monotone" dataKey="Chưa phân loại" stroke="hsl(var(--chart-unknown))" strokeWidth={dailyTrends.length > 90 ? 1.4 : 2} fillOpacity={0.05} fill="hsl(var(--chart-unknown))" hide={dailyTrends.every((d) => !d["Chưa phân loại"])} />
               </AreaChart>
             </ResponsiveContainer>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-6 pt-2 border-t border-border text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap items-center justify-center gap-6 pt-2 border-t border-border text-xs tabular-nums">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" />
             <span className="text-muted-foreground">Tích cực:</span>
-            <span className="font-bold text-emerald-600 dark:text-emerald-400">{trendPeriodTotals.pos}</span>
+            <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">{trendPeriodTotals.pos}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-xs bg-slate-500" />
             <span className="text-muted-foreground">Trung lập:</span>
-            <span className="font-bold text-foreground">{trendPeriodTotals.neu}</span>
+            <span className="font-mono font-bold text-foreground">{trendPeriodTotals.neu}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-xs bg-rose-500" />
             <span className="text-muted-foreground">Tiêu cực:</span>
-            <span className="font-bold text-rose-600 dark:text-rose-400">{trendPeriodTotals.neg}</span>
+            <span className="font-mono font-bold text-rose-600 dark:text-rose-400">{trendPeriodTotals.neg}</span>
           </div>
         </div>
       </div>
@@ -262,13 +271,13 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
                       <span className="font-medium text-foreground">
                         {item.sentiment === "Unknown" ? "Chưa phân loại" : item.sentiment}
                       </span>
-                      <div className="flex items-center gap-2 font-mono tabular-nums">
-                        <span className="text-muted-foreground">{item.count} bài</span>
-                        <span className="font-bold text-foreground w-10 text-right">{percentage}%</span>
+                      <div className="flex items-center gap-2 tabular-nums text-xs">
+                        <span className="text-muted-foreground">{item.count.toLocaleString("vi-VN")} bài</span>
+                        <span className="font-mono font-bold text-foreground w-10 text-right">{percentage}%</span>
                       </div>
                     </div>
                     <div className="w-full bg-muted rounded-sm h-2 overflow-hidden">
-                      <div className={`h-full rounded-sm ${barColor} transition-all duration-300`} style={{ width: `${percentage}%` }} />
+                      <div className={`h-full rounded-sm ${barColor}`} style={{ width: `${percentage}%` }} />
                     </div>
                   </div>
                 );
@@ -276,22 +285,24 @@ const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
             </div>
           </div>
 
-          <div className="pt-4 border-t border-border grid grid-cols-3 gap-3 text-center">
-            <div className="p-2.5 rounded-lg bg-emerald-500/8 border border-emerald-500/20">
+          <div className="pt-4 border-t border-border grid grid-cols-3 divide-x divide-border text-center">
+            <div className="px-2 py-1">
               <div className="font-mono text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {sentimentSummary.pos}
+                {sentimentSummary.pos.toLocaleString("vi-VN")}
               </div>
-              <div className="text-[11px] text-muted-foreground">Tích cực</div>
+              <div className="text-xs text-muted-foreground">Tích cực</div>
             </div>
-            <div className="p-2.5 rounded-lg bg-muted/60 border border-border">
-              <div className="font-mono text-lg font-bold text-foreground tabular-nums">{sentimentSummary.neu}</div>
-              <div className="text-[11px] text-muted-foreground">Trung lập</div>
+            <div className="px-2 py-1">
+              <div className="font-mono text-lg font-bold text-foreground tabular-nums">
+                {sentimentSummary.neu.toLocaleString("vi-VN")}
+              </div>
+              <div className="text-xs text-muted-foreground">Trung lập</div>
             </div>
-            <div className="p-2.5 rounded-lg bg-rose-500/8 border border-rose-500/20">
+            <div className="px-2 py-1">
               <div className="font-mono text-lg font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                {sentimentSummary.neg}
+                {sentimentSummary.neg.toLocaleString("vi-VN")}
               </div>
-              <div className="text-[11px] text-muted-foreground">Tiêu cực</div>
+              <div className="text-xs text-muted-foreground">Tiêu cực</div>
             </div>
           </div>
         </div>

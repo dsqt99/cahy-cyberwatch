@@ -114,21 +114,21 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
   ];
 
   return (
-    <div className="flex flex-col h-full liquid-chrome border-r border-white/60 dark:border-white/[0.08] text-sidebar-foreground select-none">
+    <div className="flex flex-col h-full bg-sidebar border-r border-sidebar-border text-sidebar-foreground select-none">
       {(!inDesktop || isMobileDrawer) && (
         <div
-          className={`shrink-0 border-b border-border/40 ${
+          className={`shrink-0 border-b border-border/60 ${
             collapsed && !isMobileDrawer
               ? "py-2.5 px-2 flex flex-col items-center gap-2"
               : "h-14 px-3.5 flex items-center justify-between gap-2"
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-white/80 dark:bg-white/10 backdrop-blur-md border border-white/80 dark:border-white/15 flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-card border border-border flex items-center justify-center shrink-0">
               <img
                 src="/Logo-Bo-Cong-An.webp"
                 alt="Logo Bộ Công an"
-                className="w-6 h-6 object-contain drop-shadow-xs"
+                className="w-6 h-6 object-contain"
               />
             </div>
             {!collapsed && (
@@ -184,7 +184,7 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
           className={
             collapsed
               ? "flex flex-col gap-1.5"
-              : "grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.04] border border-border/50"
+              : "grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted border border-border"
           }
         >
           {(
@@ -194,18 +194,16 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 short: "AN",
                 label: "ANTT",
                 title: "Kênh An ninh trật tự",
-                dot: "bg-primary",
                 activeClass:
-                  "bg-white text-foreground shadow-sm border border-black/[0.06] dark:bg-primary/20 dark:text-white dark:border-primary/40",
+                  "bg-card text-foreground shadow-xs border border-border dark:bg-primary/20 dark:text-foreground dark:border-primary/40",
               },
               {
                 id: "Phản Động",
                 short: "PĐ",
                 label: "Phản động",
                 title: "Kênh theo dõi đối tượng phản động",
-                dot: "bg-rose-500",
                 activeClass:
-                  "bg-white text-rose-600 shadow-sm border border-rose-500/20 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40",
+                  "bg-card text-destructive shadow-xs border border-destructive/25 dark:bg-destructive/20 dark:text-destructive-foreground dark:border-destructive/40",
               },
             ] as const
           ).map((c) => {
@@ -218,19 +216,12 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                 aria-checked={selected}
                 onClick={() => onChannelChange(c.id)}
                 title={c.title}
-                className={`h-7 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all duration-200 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                className={`h-7 rounded-md text-xs font-semibold inline-flex items-center justify-center transition-colors duration-150 cursor-pointer ${
                   selected
                     ? c.activeClass
-                    : "text-muted-foreground hover:text-foreground hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+                    : "text-muted-foreground hover:text-foreground hover:bg-accent/60"
                 }`}
               >
-                {!collapsed && (
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 transition-opacity ${c.dot} ${
-                      selected ? "opacity-100" : "opacity-45"
-                    }`}
-                  />
-                )}
                 <span>{collapsed ? c.short : c.label}</span>
               </button>
             );
@@ -246,7 +237,7 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
             className={`space-y-1 ${groupIndex > 0 ? "pt-3 border-t border-border/40" : ""}`}
           >
             {!collapsed && (
-              <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground/75">
+              <div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">
                 {group.heading}
               </div>
             )}
@@ -262,10 +253,10 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
                   aria-current={isActive ? "page" : undefined}
                   className={`group relative w-full flex items-center cursor-pointer ${
                     collapsed ? "justify-center px-0 h-9" : "justify-between px-3 h-9"
-                  } rounded-xl text-[13px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                  } rounded-lg text-[13px] transition-colors duration-150 ${
                     isActive
-                      ? "bg-primary/10 dark:bg-primary/18 text-primary dark:text-white font-semibold border border-primary/25 dark:border-primary/35 shadow-xs"
-                      : "text-muted-foreground hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.06] border border-transparent"
+                      ? "bg-primary/10 text-primary dark:text-foreground font-semibold border border-primary/25"
+                      : "text-muted-foreground hover:text-foreground hover:bg-accent/70 border border-transparent"
                   }`}
                 >
                   {isActive && !collapsed && (
@@ -322,7 +313,7 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
           <div className="relative">
             {profileMenuOpen && (
               <div
-                className={`absolute z-50 rounded-2xl border border-white/80 dark:border-white/15 bg-popover/95 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.22)] dark:shadow-[0_18px_40px_-12px_rgba(0,0,0,0.65)] p-1.5 space-y-0.5 animate-in fade-in zoom-in-95 duration-150 ${
+                className={`absolute z-50 popover-surface p-1.5 space-y-0.5 ${
                   collapsed && !isMobileDrawer
                     ? "w-56 left-full bottom-0 ml-2.5 origin-bottom-left"
                     : "bottom-full left-0 right-0 w-full mb-2 origin-bottom"
@@ -407,7 +398,7 @@ const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
               aria-expanded={profileMenuOpen}
               aria-label="Tài khoản và giao diện"
               title={collapsed && !isMobileDrawer ? userEmail || "Tài khoản & Giao diện" : undefined}
-              className={`w-full rounded-xl liquid-pill transition-all duration-150 hover:brightness-105 tactile-press flex items-center cursor-pointer ${
+              className={`w-full rounded-lg bg-card border border-border hover:bg-accent transition-colors duration-150 tactile-press flex items-center cursor-pointer ${
                 collapsed && !isMobileDrawer ? "justify-center p-1.5" : "justify-between gap-2.5 px-2.5 py-2"
               }`}
             >

@@ -146,7 +146,7 @@ const NewsQueuePanel: React.FC<NewsQueuePanelProps> = ({ isAdmin, refreshKey = 0
             onClick={() => void processNow()}
           >
             {busy === "process" ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" strokeWidth={1.75} />}
-            <span>{busy === "process" ? "Đang xử lý..." : "Xử lý ngay"}</span>
+            <span>{busy === "process" ? "Đang xử lý…" : "Xử lý ngay"}</span>
           </Button>
         </div>
       </div>
@@ -169,7 +169,7 @@ const NewsQueuePanel: React.FC<NewsQueuePanelProps> = ({ isAdmin, refreshKey = 0
       {error ? (
         <div className="text-xs text-rose-600 dark:text-rose-300 py-3">{error}</div>
       ) : !data ? (
-        <div className="text-xs text-muted-foreground py-3">Đang tải hàng đợi...</div>
+        <div className="text-xs text-muted-foreground py-3">Đang tải hàng đợi…</div>
       ) : data.items.length === 0 ? (
         <div className="text-xs text-muted-foreground py-6 text-center bg-muted/30 rounded-lg border border-dashed border-border">
           Chưa có link nào được nạp.

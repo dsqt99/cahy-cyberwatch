@@ -1,5 +1,5 @@
 import React from "react";
-import { Camera, Database, Layers, RefreshCw, Server } from "lucide-react";
+import { Camera, Database, ExternalLink, Layers, RefreshCw, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelType, POSTGRES_DB_INFO } from "@/lib/supabase";
 import type { AgentStatusResponse } from "@/lib/api/agent";
@@ -21,16 +21,26 @@ const InfrastructureHeader: React.FC<InfrastructureHeaderProps> = ({
   const foxOnline = Boolean(agentStatus?.services.foxprofile.online);
   const hookOnline = Boolean(agentStatus?.services.webhook.online);
   const hasApiKey = Boolean(agentStatus?.services.n8n.hasApiKey);
+  const n8nPublicUrl = String(import.meta.env.VITE_N8N_URL || "").trim();
+  const foxPanelUrl = String(import.meta.env.VITE_FOXPROFILE_URL || "").trim();
 
-  const items = [
+  const items: {
+    label: string;
+    icon: typeof Server;
+    online: boolean;
+    badge: string;
+    badgeWarn: boolean;
+    value: string;
+    href?: string;
+  }[] = [
     {
       label: "Máy chủ n8n",
       icon: Server,
       online: true,
       badge: hasApiKey ? "Đã kết nối API" : "Chưa có API Key",
       badgeWarn: !hasApiKey,
-      // Internal address the agent uses (n8n is not exposed through the dashboard)
-      value: (agentStatus?.services.n8n.url || "n8n:5678").replace(/^https?:\/\//, ""),
+      value: (n8nPublicUrl || agentStatus?.services.n8n.url || "n8n:5678").replace(/^https?:\/\//, ""),
+      href: n8nPublicUrl || undefined,
     },
     {
       label: "FoxProfile",
@@ -41,6 +51,7 @@ const InfrastructureHeader: React.FC<InfrastructureHeaderProps> = ({
       value: foxOnline
         ? `${agentStatus?.services.foxprofile.profilesCount || 0} profile · ${agentStatus?.services.foxprofile.runningCount || 0} đang mở`
         : "foxprofile:8010",
+      href: foxPanelUrl || undefined,
     },
     {
       label: "Bằng chứng số",
@@ -64,7 +75,7 @@ const InfrastructureHeader: React.FC<InfrastructureHeaderProps> = ({
 
   return (
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-      {items.map(({ label, icon: Icon, badge, badgeWarn, value }, idx) => (
+      {items.map(({ label, icon: Icon, badge, badgeWarn, value, href }, idx) => (
         <div
           key={label}
           className="surface-panel px-4 py-3 flex flex-col justify-between gap-1.5"
@@ -91,9 +102,22 @@ const InfrastructureHeader: React.FC<InfrastructureHeaderProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-foreground tabular-nums truncate">
-              {value}
-            </span>
+            {href ? (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline tabular-nums truncate"
+                title={href}
+              >
+                <span className="truncate">{value}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+              </a>
+            ) : (
+              <span className="text-xs font-semibold text-foreground tabular-nums truncate">
+                {value}
+              </span>
+            )}
             {idx === items.length - 1 && (
               <Button
                 variant="ghost"

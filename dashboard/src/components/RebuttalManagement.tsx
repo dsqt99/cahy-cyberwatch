@@ -457,7 +457,7 @@ export const RebuttalManagement = ({
                       <Clock className="w-3 h-3 text-primary" strokeWidth={1.75} />
                       {formatDateLabel(dateK)}
                     </span>
-                    <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       {items.length} bài viết
                     </span>
                   </div>
@@ -472,7 +472,7 @@ export const RebuttalManagement = ({
                           <h3 className="font-bold text-sm text-foreground">
                             {rebuttal.title}
                           </h3>
-                          <div className="text-[11px] font-mono text-muted-foreground tabular-nums mt-1 flex items-center gap-1.5">
+                          <div className="text-xs text-muted-foreground tabular-nums mt-1 flex items-center gap-1.5">
                             <Clock className="w-3 h-3" strokeWidth={1.75} />
                             <span>
                               Khởi tạo: {new Date(rebuttal.created_at).toLocaleString("vi-VN")}

@@ -422,7 +422,7 @@ const AIChatBubble = () => {
       {/* Floating AI button: only while the panel is closed (the panel takes its place, closed from its header or Esc) */}
       {!isOpen && (
         <div className="fixed bottom-5 right-5 lg:bottom-6 lg:right-6 z-50 flex items-center gap-2.5 group">
-          <span className="pointer-events-none hidden sm:inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold text-foreground bg-popover/90 backdrop-blur-xl border border-white/75 dark:border-white/15 shadow-lg opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200">
+          <span className="pointer-events-none hidden sm:inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold text-foreground bg-popover border border-border shadow-sm opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-[opacity,transform] duration-150">
             Trợ lý AI
           </span>
           <button
@@ -431,28 +431,21 @@ const AIChatBubble = () => {
             aria-label="Mở Trợ lý Phân tích AI"
             aria-expanded={false}
             title="Trợ lý Phân tích AI"
-            className="ai-widget-float relative w-14 h-14 rounded-full flex items-center justify-center text-white bg-gradient-to-br from-blue-600 via-primary to-cyan-500 border border-white/40 shadow-[0_14px_34px_-6px_rgba(37,99,235,0.55)] hover:shadow-[0_18px_40px_-6px_rgba(37,99,235,0.7)] hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer"
+            className="relative w-14 h-14 rounded-full flex items-center justify-center bg-primary text-primary-foreground border border-primary/20 shadow-floating hover:bg-primary/90 active:scale-[0.98] transition-colors duration-150 cursor-pointer"
           >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full bg-primary/40 ai-widget-ring"
-            />
-            <span className="relative z-10 flex items-center justify-center transition-transform duration-300">
-              <Bot className="w-6 h-6 transition-transform duration-200 group-hover:scale-110" strokeWidth={1.9} />
-            </span>
-            <span className="absolute top-0.5 right-0.5 z-10 w-3 h-3 rounded-full bg-emerald-400 border-2 border-white dark:border-slate-900 shadow-xs" />
+            <Bot className="w-6 h-6" strokeWidth={1.9} />
           </button>
         </div>
       )}
 
-      {/* Liquid Glass AI Chat Panel: anchored where the floating button sits */}
+      {/* AI Chat Panel: anchored where the floating button sits */}
       {isOpen && (
       <div
         ref={chatContainerRef}
-        className="fixed bottom-5 right-5 lg:bottom-6 lg:right-6 z-50 w-[420px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-200"
+        className="fixed bottom-5 right-5 lg:bottom-6 lg:right-6 z-50 w-[420px] max-w-[calc(100dvw-2rem)] origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-200"
         style={{ height: "min(640px, calc(100dvh - 2.5rem))" }}
       >
-        <div className="flex flex-col h-full rounded-2xl overflow-hidden relative bg-white/85 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-150 text-card-foreground border border-white/80 dark:border-white/15 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.7)]">
+        <div className="flex flex-col h-full overflow-hidden relative popover-surface">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/35 shrink-0">
             <div className="flex items-center gap-2.5">
@@ -505,7 +498,7 @@ const AIChatBubble = () => {
 
           {/* History Overlay */}
           {showHistory && (
-            <div className="absolute inset-x-0 bottom-0 top-[57px] bg-card/98 backdrop-blur-sm z-40 p-4 flex flex-col">
+            <div className="absolute inset-x-0 bottom-0 top-[57px] bg-card z-40 p-4 flex flex-col">
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-border shrink-0">
                 <h4 className="font-semibold text-xs text-foreground flex items-center gap-1.5">
                   <History className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} />
@@ -564,15 +557,12 @@ const AIChatBubble = () => {
 
             {messages.length === 0 && hasApiKey && (
               <div className="flex flex-col justify-center h-full gap-4 py-4">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold uppercase tracking-wider font-mono text-primary">
-                    CAHY Intelligence Assistant
-                  </p>
+                <div className="space-y-1.5">
                   <p className="text-sm font-semibold text-foreground">
-                    Đặt câu hỏi để tổng hợp nhanh số liệu hoặc tra cứu bài viết
+                    Trợ lý Phân tích CAHY
                   </p>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Trợ lý AI tra cứu trực tiếp cơ sở dữ liệu của kênh đang xem, mọi số liệu đều lấy từ kho tin.
+                    Đặt câu hỏi để tổng hợp nhanh số liệu hoặc tra cứu bài viết từ cơ sở dữ liệu của kênh đang xem.
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 w-full">
@@ -660,7 +650,7 @@ const AIChatBubble = () => {
                   <Bot className="w-3.5 h-3.5 animate-pulse" strokeWidth={1.75} />
                 </div>
                 <div className="px-3.5 py-2.5 rounded-xl rounded-tl-sm bg-muted/45 border border-border text-xs text-muted-foreground">
-                  Đang truy vấn dữ liệu...
+                  Đang truy vấn dữ liệu…
                 </div>
               </div>
             )}
@@ -704,32 +694,12 @@ const AIChatBubble = () => {
       )}
 
       <style>{`
-        @keyframes aiWidgetFloat {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-5px); }
-        }
-        @keyframes aiWidgetRing {
-          0% { transform: scale(1); opacity: 0.55; }
-          75%, 100% { transform: scale(1.48); opacity: 0; }
-        }
-        .ai-widget-float {
-          animation: aiWidgetFloat 3.4s ease-in-out infinite;
-        }
-        .ai-widget-ring {
-          animation: aiWidgetRing 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .ai-widget-float,
-          .ai-widget-ring {
-            animation: none;
-          }
-        }
         .ai-chat-code {
           background: hsl(var(--muted));
           padding: 1px 5px;
           border-radius: 4px;
           font-size: 0.9em;
-          font-family: 'JetBrains Mono', Consolas, monospace;
+          font-family: var(--font-mono);
         }
         .ai-chat-link {
           text-decoration: underline;

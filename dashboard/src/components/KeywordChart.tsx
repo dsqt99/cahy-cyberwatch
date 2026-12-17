@@ -64,7 +64,7 @@ const KeywordChart: React.FC<KeywordChartProps> = ({ data, onSelect }) => {
             </div>
             <div className="h-2 w-full rounded-sm bg-muted overflow-hidden">
               <div
-                className={`h-full rounded-sm ${barOpacity} transition-all duration-300 group-hover:brightness-110`}
+                className={`h-full rounded-sm ${barOpacity} transition-opacity duration-200 group-hover:opacity-85`}
                 style={{ width: `${widthPct}%` }}
               />
             </div>

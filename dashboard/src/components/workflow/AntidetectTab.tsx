@@ -170,8 +170,15 @@ const AntidetectTab: React.FC<AntidetectTabProps> = ({
   }
 
   const runningProfilesCount = agentStatus?.services.foxprofile.runningCount || 0;
-  const vncUrl = `http://${window.location.hostname || "127.0.0.1"}:6080/vnc.html?autoconnect=true&resize=scale`;
-  const foxPanelUrl = `http://${window.location.hostname || "127.0.0.1"}:8010/`;
+  const configuredVncUrl = String(import.meta.env.VITE_VNC_URL || "").trim();
+  const configuredFoxUrl = String(import.meta.env.VITE_FOXPROFILE_URL || "").trim();
+  const isLocalHost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+  const vncUrl =
+    configuredVncUrl ||
+    `http://${window.location.hostname || "127.0.0.1"}:6080/vnc.html?autoconnect=true&resize=scale`;
+  const foxPanelUrl = configuredFoxUrl || (isLocalHost ? `http://${window.location.hostname}:8010/` : "");
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -184,7 +191,7 @@ const AntidetectTab: React.FC<AntidetectTabProps> = ({
               <span>Tài khoản Trình duyệt Antidetect (FoxProfile)</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Trình duyệt chạy bên trong Docker — bấm <strong className="text-foreground">Xem màn hình</strong> để thấy cửa sổ và đăng nhập Facebook.
+              Trình duyệt chạy bên trong Docker, bấm <strong className="text-foreground">Xem màn hình</strong> để thấy cửa sổ và đăng nhập Facebook.
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -193,21 +200,23 @@ const AntidetectTab: React.FC<AntidetectTabProps> = ({
               variant={runningProfilesCount > 0 ? "default" : "outline"}
               className="h-8 text-xs gap-1.5 tactile-press"
               onClick={() => window.open(vncUrl, "_blank", "noopener,noreferrer")}
-              title="Mở màn hình trình duyệt đang chạy trong Docker (noVNC :6080)"
+              title="Mở màn hình trình duyệt đang chạy trong Docker (noVNC)"
             >
               <Monitor className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Xem màn hình</span>
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 text-xs gap-1.5 tactile-press"
-              onClick={() => window.open(foxPanelUrl, "_blank", "noopener,noreferrer")}
-              title="Mở trang quản trị FoxProfile (:8010)"
-            >
-              <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>FoxProfile</span>
-            </Button>
+            {foxPanelUrl && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs gap-1.5 tactile-press"
+                onClick={() => window.open(foxPanelUrl, "_blank", "noopener,noreferrer")}
+                title="Mở trang quản trị FoxProfile"
+              >
+                <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>FoxProfile</span>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -356,7 +365,7 @@ const AntidetectTab: React.FC<AntidetectTabProps> = ({
                 className="h-8 text-xs gap-1.5 shrink-0 tactile-press"
               >
                 <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>{isImportingCookie ? "Đang nạp..." : "Nạp Cookie"}</span>
+                <span>{isImportingCookie ? "Đang nạp…" : "Nạp Cookie"}</span>
               </Button>
             </div>
           </div>
@@ -419,7 +428,7 @@ const AntidetectTab: React.FC<AntidetectTabProps> = ({
             disabled={isCapturing || !isAdmin}
             className="shrink-0 h-9 text-xs tactile-press"
           >
-            {isCapturing ? "Đang chụp..." : "Chụp bằng chứng"}
+            {isCapturing ? "Đang chụp…" : "Chụp bằng chứng"}
           </Button>
         </div>
 

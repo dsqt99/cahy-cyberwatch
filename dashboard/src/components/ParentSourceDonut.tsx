@@ -5,11 +5,13 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
 type ParentSourceDatum = { parent: string; count: number };
 
 const COLORS: Record<string, string> = {
-  "Báo": "#2563eb",
-  "Facebook": "#0284c7",
-  "Telegram": "#0d9488",
-  "Facebook Phản động": "#e11d48",
+  "Báo": "hsl(var(--chart-source-news))",
+  "Facebook": "hsl(var(--chart-source-fb))",
+  "Telegram": "hsl(var(--chart-source-tg))",
+  "Facebook Phản động": "hsl(var(--chart-source-hostile))",
 };
+
+const FALLBACK_COLOR = "hsl(var(--chart-source-other))";
 
 export interface ParentSourceDonutProps {
   data: ParentSourceDatum[];
@@ -57,7 +59,7 @@ const ParentSourceDonut: React.FC<ParentSourceDonutProps> = ({ data }) => {
                   strokeWidth={0}
                 >
                   {data.map((entry) => (
-                    <Cell key={entry.parent} fill={COLORS[entry.parent] || "#64748b"} />
+                    <Cell key={entry.parent} fill={COLORS[entry.parent] || FALLBACK_COLOR} />
                   ))}
                 </Pie>
                 <Tooltip
@@ -83,15 +85,12 @@ const ParentSourceDonut: React.FC<ParentSourceDonutProps> = ({ data }) => {
           )}
         </div>
 
-        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="lg:col-span-7 divide-y divide-border/70">
           {data.map((d) => {
             const pct = total > 0 ? Math.round((d.count / total) * 100) : 0;
-            const dotColor = COLORS[d.parent] || "#64748b";
+            const dotColor = COLORS[d.parent] || FALLBACK_COLOR;
             return (
-              <div
-                key={d.parent}
-                className="p-3.5 rounded-lg bg-muted/45 border border-border space-y-2"
-              >
+              <div key={d.parent} className="py-3 first:pt-0 last:pb-0 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
@@ -103,13 +102,13 @@ const ParentSourceDonut: React.FC<ParentSourceDonutProps> = ({ data }) => {
                     </span>
                   </div>
                   <span className="font-mono text-xs font-bold text-foreground tabular-nums">
-                    {d.count}
+                    {d.count.toLocaleString("vi-VN")}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="h-1.5 flex-1 rounded-sm bg-muted overflow-hidden">
                     <div
-                      className="h-full rounded-sm transition-all duration-300"
+                      className="h-full rounded-sm"
                       style={{ width: `${pct}%`, backgroundColor: dotColor }}
                     />
                   </div>

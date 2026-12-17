@@ -85,24 +85,18 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
   if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="doppelrand-shell">
-              <div className="doppelrand-core h-32 space-y-3">
-                <div className="h-3.5 w-32 rounded bg-muted" />
-                <div className="h-7 w-24 rounded bg-muted" />
-                <div className="h-3 w-40 rounded bg-muted/70" />
-              </div>
+            <div key={i} className="surface-panel p-4 h-28 space-y-3">
+              <div className="h-3.5 w-28 rounded bg-muted" />
+              <div className="h-7 w-20 rounded bg-muted" />
+              <div className="h-3 w-36 rounded bg-muted/70" />
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-          <div className="xl:col-span-8 doppelrand-shell">
-            <div className="doppelrand-core h-80" />
-          </div>
-          <div className="xl:col-span-4 doppelrand-shell">
-            <div className="doppelrand-core h-80" />
-          </div>
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          <div className="xl:col-span-8 surface-panel p-5 h-80" />
+          <div className="xl:col-span-4 surface-panel p-5 h-80" />
         </div>
       </div>
     );
@@ -129,17 +123,17 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
             label: "Đã tóm tắt",
             value: stats.processed,
             icon: CheckCircle2,
-            meta: `${processedPct.toLocaleString("vi-VN")}% · còn ${Math.max(0, stats.totalNews - stats.processed)}`,
+            meta: `${processedPct.toLocaleString("vi-VN")}%, còn ${Math.max(0, stats.totalNews - stats.processed)} bài`,
           },
           {
             label: "Tin tiêu cực",
             value: sentimentSummary.neg,
             icon: AlertTriangle,
-            meta: `${sentimentSummary.negPct.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% · ${TIME_RANGE_LABELS[timeRange].toLowerCase()}`,
+            meta: `${sentimentSummary.negPct.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%, ${TIME_RANGE_LABELS[timeRange].toLowerCase()}`,
             danger: true,
           },
         ].map(({ label, value, icon: Icon, meta, danger }) => (
-          <div key={label} className="liquid-card p-4 flex flex-col justify-between gap-2.5">
+          <div key={label} className="surface-panel p-4 flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground truncate">{label}</span>
               <Icon
@@ -155,7 +149,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
             >
               {value.toLocaleString("vi-VN")}
             </div>
-            <p className="text-[11px] text-muted-foreground truncate">{meta}</p>
+            <p className="text-xs text-muted-foreground truncate">{meta}</p>
           </div>
         ))}
       </section>
@@ -216,10 +210,10 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                         type="button"
                         onClick={() => toggleSeries(name)}
                         title={isHidden ? `Hiện đường ${name}` : `Ẩn đường ${name}`}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
                           isHidden
                             ? "opacity-45 border-transparent bg-muted/40"
-                            : "border-border/60 bg-background/50 hover:bg-muted/60"
+                            : "border-border bg-background hover:bg-muted/60"
                         }`}
                       >
                         <span className={`w-2 h-2 rounded-full ${dot}`} aria-hidden />
@@ -243,16 +237,16 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                 >
                   <defs>
                     <linearGradient id="gradPos" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity={0.36} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0.01} />
+                      <stop offset="0%" stopColor="hsl(var(--chart-positive))" stopOpacity={0.34} />
+                      <stop offset="95%" stopColor="hsl(var(--chart-positive))" stopOpacity={0.01} />
                     </linearGradient>
                     <linearGradient id="gradNeu" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#94a3b8" stopOpacity={0.28} />
-                      <stop offset="95%" stopColor="#94a3b8" stopOpacity={0.01} />
+                      <stop offset="0%" stopColor="hsl(var(--chart-neutral))" stopOpacity={0.26} />
+                      <stop offset="95%" stopColor="hsl(var(--chart-neutral))" stopOpacity={0.01} />
                     </linearGradient>
                     <linearGradient id="gradNeg" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#f43f5e" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.01} />
+                      <stop offset="0%" stopColor="hsl(var(--chart-negative))" stopOpacity={0.38} />
+                      <stop offset="95%" stopColor="hsl(var(--chart-negative))" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="hsl(var(--border) / 0.45)" />
@@ -283,7 +277,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                         const total = visibleItems.reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
                         const formattedDate = String(label).split("-").reverse().join("/");
                         return (
-                          <div className="bg-popover/95 backdrop-blur-xl text-popover-foreground p-3 border border-border/80 rounded-xl shadow-2xl text-xs space-y-2 min-w-[175px]">
+                          <div className="popover-surface p-3 text-xs space-y-2 min-w-[175px]">
                             <p className="font-semibold text-foreground border-b border-border/50 pb-1.5">
                               Ngày {formattedDate}
                             </p>
@@ -317,7 +311,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                     <Area
                       type="monotone"
                       dataKey="Tích cực"
-                      stroke="#10b981"
+                      stroke="hsl(var(--chart-positive))"
                       strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5}
                       fill="url(#gradPos)"
                       activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }}
@@ -327,7 +321,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                     <Area
                       type="monotone"
                       dataKey="Trung lập"
-                      stroke="#94a3b8"
+                      stroke="hsl(var(--chart-neutral))"
                       strokeWidth={dailyTrends.length > 90 ? 1.65 : 2.25}
                       fill="url(#gradNeu)"
                       activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }}
@@ -337,7 +331,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                     <Area
                       type="monotone"
                       dataKey="Tiêu cực"
-                      stroke="#f43f5e"
+                      stroke="hsl(var(--chart-negative))"
                       strokeWidth={dailyTrends.length > 90 ? 1.85 : 2.5}
                       fill="url(#gradNeg)"
                       activeDot={{ r: 4.5, strokeWidth: 2, stroke: "hsl(var(--background))" }}
@@ -346,10 +340,10 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                   <Area
                     type="monotone"
                     dataKey="Chưa phân loại"
-                    stroke="#f59e0b"
+                    stroke="hsl(var(--chart-unknown))"
                     strokeWidth={dailyTrends.length > 90 ? 1.4 : 2}
                     fillOpacity={0.05}
-                    fill="#f59e0b"
+                    fill="hsl(var(--chart-unknown))"
                     hide={dailyTrends.every((d) => !d["Chưa phân loại"])}
                   />
                 </AreaChart>
@@ -430,7 +424,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
               {newsData.slice(0, 6).map((item) => {
                 const raw = cleanArticleSnippet(item.content) || cleanArticleSnippet(item.summary);
                 const title = raw
-                  ? raw.substring(0, 140) + (raw.length > 140 ? "..." : "")
+                  ? raw.substring(0, 140) + (raw.length > 140 ? "…" : "")
                   : "Không có nội dung tóm tắt";
                 const sName = item.sentiment?.name || "Chưa phân loại";
 
@@ -444,8 +438,9 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                         <span className="font-semibold text-foreground/90 truncate max-w-[220px]">
                           {item.source?.name || "Nguồn tin"}
                         </span>
-                        <span>·</span>
-                        <span className="font-mono tabular-nums shrink-0">{formatDateTimeVi(item.publish_date)}</span>
+                        <span className="border-l border-border pl-2 font-mono tabular-nums shrink-0">
+                          {formatDateTimeVi(item.publish_date)}
+                        </span>
                       </div>
                       <p className="text-xs text-foreground/90 line-clamp-1">{title}</p>
                     </div>
@@ -453,7 +448,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Badge
                         variant="outline"
-                        className={`text-[10px] px-2 py-0.5 rounded-md font-medium ${getSentimentBadgeClass(sName)}`}
+                        className={`text-[11px] px-2 py-0.5 rounded-md font-medium ${getSentimentBadgeClass(sName)}`}
                       >
                         {sName}
                       </Badge>

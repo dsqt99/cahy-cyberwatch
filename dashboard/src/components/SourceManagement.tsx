@@ -543,7 +543,7 @@ const SourceManagement = () => {
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-12 text-xs text-muted-foreground">
                       <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-primary" />
-                      Đang tải danh mục nguồn...
+                      Đang tải danh mục nguồn…
                     </TableCell>
                   </TableRow>
                 ) : filteredSources.length === 0 ? (
@@ -590,13 +590,13 @@ const SourceManagement = () => {
                         <TableCell className="font-semibold text-foreground">
                           {source.name}
                         </TableCell>
-                        <TableCell className="max-w-xs truncate font-mono text-[11px]">
+                        <TableCell className="max-w-xs truncate text-xs">
                           {source.link ? (
                             <a
                               href={source.link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-primary hover:underline max-w-[280px] truncate"
+                              className="inline-flex items-center gap-1 font-mono text-[11px] text-primary hover:underline max-w-[280px] truncate"
                               title={source.link}
                             >
                               <span className="truncate">{source.link}</span>
@@ -628,7 +628,7 @@ const SourceManagement = () => {
                                 {access.label}
                               </span>
                             ) : (
-                              <span className="text-muted-foreground">—</span>
+                              <span className="text-muted-foreground">-</span>
                             );
                           })()}
                         </TableCell>
@@ -684,7 +684,7 @@ const SourceManagement = () => {
                             key={`ellipsis-${idx}`}
                             className="px-2 text-xs text-muted-foreground"
                           >
-                            ...
+                            …
                           </span>
                         );
                       }
@@ -766,7 +766,7 @@ const SourceManagement = () => {
                 {isAddingArticle ? (
                   <>
                     <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    <span>Đang nạp hàng đợi...</span>
+                    <span>Đang nạp hàng đợi…</span>
                   </>
                 ) : (
                   <>

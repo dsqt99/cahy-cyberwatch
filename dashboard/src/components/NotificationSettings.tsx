@@ -147,7 +147,7 @@ const NotificationSettings: React.FC = () => {
     return (
       <div className="surface-panel rounded-2xl p-10 flex items-center justify-center gap-2.5 text-sm text-muted-foreground">
         <Loader2 className="w-4 h-4 animate-spin text-primary" />
-        Đang tải cấu hình thông báo...
+        Đang tải cấu hình thông báo…
       </div>
     );
   }

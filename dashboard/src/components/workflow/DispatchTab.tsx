@@ -242,7 +242,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               {isQueuingUrls ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Đang nạp...</span>
+                  <span>Đang nạp…</span>
                 </>
               ) : (
                 <>
@@ -279,7 +279,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
                 variant="secondary"
                 className="shrink-0 h-9 text-xs tactile-press"
               >
-                {isExtracting ? "Đang tách..." : "Trích xuất"}
+                {isExtracting ? "Đang tách…" : "Trích xuất"}
               </Button>
             </div>
             {extractedPreview && (
@@ -334,7 +334,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               }
             >
               <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>{busyAction === "scan" ? "Đang phát lệnh..." : "Kích hoạt Quét ngay"}</span>
+              <span>{busyAction === "scan" ? "Đang phát lệnh…" : "Kích hoạt Quét ngay"}</span>
             </Button>
           </div>
         </div>
@@ -407,7 +407,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               }
             >
               <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>{busyAction === "trend" ? "Đang tổng hợp..." : "Sinh Báo cáo Xu hướng"}</span>
+              <span>{busyAction === "trend" ? "Đang tổng hợp…" : "Sinh Báo cáo Xu hướng"}</span>
             </Button>
           </div>
         </div>
@@ -448,12 +448,12 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
                         </span>
                       )}
                       {log.status === "error" && (
-                        <span className="px-2 py-0.5 rounded-md font-mono text-[11px] bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25">
+                        <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25">
                           Lỗi
                         </span>
                       )}
                       {log.status === "running" && (
-                        <span className="px-2 py-0.5 rounded-md font-mono text-[11px] bg-primary/10 text-primary border border-primary/25">
+                        <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-primary/10 text-primary border border-primary/25">
                           Đang xử lý
                         </span>
                       )}

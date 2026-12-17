@@ -335,7 +335,7 @@ const ComprehensiveReport: React.FC<{
     .meta { color: #475569; font-size: 12.5px; margin-bottom: 16px; border-bottom: 1px solid #cbd5e1; padding-bottom: 12px; }
     .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 22px; }
     .kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
-    .kpi-label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-label { font-size: 11px; color: #64748b; font-weight: 500; }
     .kpi-val { font-size: 20px; font-weight: 700; margin-top: 2px; }
     h1 { font-size: 20px; margin: 0 0 6px; }
     h2 { font-size: 16px; margin: 18px 0 8px; border-left: 3px solid #2563eb; padding-left: 8px; }
@@ -349,7 +349,7 @@ const ComprehensiveReport: React.FC<{
 </head>
 <body>
   <h1>${title}</h1>
-  <div class="meta">Kênh: <strong>${channelText}</strong> · Kỳ dữ liệu: <strong>${rangeText}</strong> · Tạo lúc: ${createdText}</div>
+  <div class="meta">Kênh: <strong>${channelText}</strong> | Kỳ dữ liệu: <strong>${rangeText}</strong> | Tạo lúc: ${createdText}</div>
   <div class="kpis">
     <div class="kpi"><div class="kpi-label">Tổng bài viết</div><div class="kpi-val">${activeStats.total.toLocaleString("vi-VN")}</div></div>
     <div class="kpi"><div class="kpi-label">Tích cực</div><div class="kpi-val" style="color:#059669">${activeStats.positive.toLocaleString("vi-VN")}</div></div>
@@ -386,10 +386,10 @@ const ComprehensiveReport: React.FC<{
                   type="button"
                   aria-pressed={active}
                   onClick={() => setReportPeriod(tab.value)}
-                  className={`h-7 px-3 rounded-lg text-xs transition-all cursor-pointer tactile-press whitespace-nowrap ${
+                  className={`h-7 px-3 rounded-md text-xs transition-colors cursor-pointer tactile-press whitespace-nowrap ${
                     active
-                      ? "bg-primary text-primary-foreground shadow-sm font-semibold"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/60 font-medium"
+                      ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground hover:bg-card/70 font-medium"
                   }`}
                 >
                   {tab.label}
@@ -419,7 +419,7 @@ const ComprehensiveReport: React.FC<{
             {generating ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang tổng hợp báo cáo...</span>
+                <span>Đang tổng hợp báo cáo…</span>
               </>
             ) : (
               <>
@@ -472,7 +472,7 @@ const ComprehensiveReport: React.FC<{
               {generating ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Đang tổng hợp...</span>
+                  <span>Đang tổng hợp…</span>
                 </>
               ) : (
                 <>
@@ -521,10 +521,10 @@ const ComprehensiveReport: React.FC<{
                       key={rep.id}
                       type="button"
                       onClick={() => setSelectedReportId(rep.id)}
-                      className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer tactile-press space-y-2 ${
+                      className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer tactile-press space-y-2 ${
                         isSelected
                           ? "border-primary/45 bg-primary/[0.08] ring-1 ring-primary/15"
-                          : "border-border/60 bg-background/45 hover:bg-muted/60"
+                          : "border-border bg-background hover:bg-muted/60"
                       }`}
                     >
                       <div className="space-y-1">
@@ -702,16 +702,16 @@ const ComprehensiveReport: React.FC<{
                     title={`Tích cực ${formatPct(activeStats.positive, activeStats.total)} · Trung lập ${formatPct(activeStats.neutral, activeStats.total)} · Tiêu cực ${formatPct(activeStats.negative, activeStats.total)}`}
                   >
                     {posWidth > 0 && (
-                      <div className="bg-emerald-500 h-full transition-all" style={{ width: `${posWidth}%` }} />
+                      <div className="bg-emerald-500 h-full" style={{ width: `${posWidth}%` }} />
                     )}
                     {neuWidth > 0 && (
                       <div
-                        className="bg-slate-400 dark:bg-slate-500 h-full transition-all"
+                        className="bg-slate-400 dark:bg-slate-500 h-full"
                         style={{ width: `${neuWidth}%` }}
                       />
                     )}
                     {negWidth > 0 && (
-                      <div className="bg-rose-500 h-full transition-all" style={{ width: `${negWidth}%` }} />
+                      <div className="bg-rose-500 h-full" style={{ width: `${negWidth}%` }} />
                     )}
                   </div>
                 </div>

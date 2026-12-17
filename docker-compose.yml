@@ -272,6 +272,11 @@ services:
     build:
       context: ./dashboard
       dockerfile: Dockerfile
+      args:
+        VITE_VNC_URL: ${VITE_VNC_URL:-}
+        VITE_FOXPROFILE_URL: ${VITE_FOXPROFILE_URL:-}
+        VITE_N8N_URL: ${N8N_EDITOR_BASE_URL:-}
+        VITE_LANGFUSE_URL: ${LANGFUSE_NEXTAUTH_URL:-}
     image: cahy-dashboard:latest
     container_name: cahy_dashboard
     restart: unless-stopped

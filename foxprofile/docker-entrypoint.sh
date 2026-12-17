@@ -24,6 +24,24 @@ else
   x11vnc -display "$DISPLAY" -rfbport "$VNC_PORT" -forever -shared -nopw >/dev/null 2>&1 &
 fi
 
+cat >/usr/share/novnc/index.html <<'EOF'
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=true&amp;resize=scale" />
+  <title>CAHY Browser Screen</title>
+  <script>
+    var q = window.location.search;
+    window.location.replace('vnc.html' + (q && q.length > 1 ? q : '?autoconnect=true&resize=scale'));
+  </script>
+</head>
+<body>
+  <p>Redirecting to <a href="vnc.html?autoconnect=true&amp;resize=scale">noVNC</a>...</p>
+</body>
+</html>
+EOF
+
 websockify --web=/usr/share/novnc/ "$NOVNC_PORT" "127.0.0.1:${VNC_PORT}" >/dev/null 2>&1 &
 
 echo "[FoxProfile] Virtual display $DISPLAY + noVNC on :$NOVNC_PORT ready"

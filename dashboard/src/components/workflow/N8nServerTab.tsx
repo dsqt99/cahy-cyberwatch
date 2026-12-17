@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Clock, Info, RefreshCw, Server, Settings2 } from "lucide-react";
+import { AlertCircle, Clock, ExternalLink, Info, RefreshCw, Server, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -116,7 +116,28 @@ const N8nServerTab: React.FC<N8nServerTabProps> = ({
     }
   };
 
+  const vncUrl = String(import.meta.env.VITE_VNC_URL || "").trim() || "http://127.0.0.1:6080/vnc.html";
+  const foxPanelUrl = String(import.meta.env.VITE_FOXPROFILE_URL || "").trim();
+  const n8nPublicUrl = String(import.meta.env.VITE_N8N_URL || "").trim();
+  const langfuseUrl = String(import.meta.env.VITE_LANGFUSE_URL || "").trim();
+
   if (mode === "setup") {
+    const infraRows: { label: string; value: string; href?: string }[] = [
+      { label: "Profile mặc định", value: agentStatus?.configSummary.defaultProfile || "fb-hungyen-main" },
+      { label: "Thư mục lưu bằng chứng", value: agentStatus?.configSummary.screenshotDir || "/screenshots" },
+      { label: "Địa chỉ nội bộ n8n", value: agentStatus?.services.n8n.url || "http://n8n:5678" },
+      ...(n8nPublicUrl
+        ? [{ label: "Giao diện quản trị n8n", value: n8nPublicUrl.replace(/^https?:\/\//, ""), href: n8nPublicUrl }]
+        : []),
+      { label: "n8n Public API Key", value: hasApiKey ? "Đã cấu hình trong .env" : "Chưa cấu hình (N8N_API_KEY)" },
+      { label: "Đăng nhập FB từ xa (noVNC)", value: vncUrl.replace(/^https?:\/\//, ""), href: vncUrl },
+      ...(foxPanelUrl
+        ? [{ label: "Bảng điều khiển FoxProfile", value: foxPanelUrl.replace(/^https?:\/\//, ""), href: foxPanelUrl }]
+        : []),
+      ...(langfuseUrl
+        ? [{ label: "Giám sát AI (Langfuse)", value: langfuseUrl.replace(/^https?:\/\//, ""), href: langfuseUrl }]
+        : []),
+    ];
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="surface-panel p-5 space-y-4 lg:col-span-6">
@@ -202,16 +223,27 @@ const N8nServerTab: React.FC<N8nServerTabProps> = ({
           </div>
 
           <dl className="divide-y divide-border/60 text-xs">
-            {[
-              { label: "Profile mặc định", value: agentStatus?.configSummary.defaultProfile || "fb-hungyen-main" },
-              { label: "Thư mục lưu bằng chứng", value: agentStatus?.configSummary.screenshotDir || "/screenshots" },
-              { label: "Địa chỉ nội bộ n8n", value: agentStatus?.services.n8n.url || "http://n8n:5678" },
-              { label: "n8n Public API Key", value: hasApiKey ? "Đã cấu hình trong .env" : "Chưa cấu hình (N8N_API_KEY)" },
-              { label: "Đăng nhập FB từ xa (noVNC)", value: "http://127.0.0.1:6080/vnc.html" },
-            ].map((row) => (
+            {infraRows.map((row) => (
               <div key={row.label} className="py-2.5 flex items-center justify-between gap-4">
                 <dt className="text-muted-foreground">{row.label}</dt>
-                <dd className="font-mono text-foreground text-right truncate max-w-[260px]">{row.value}</dd>
+                <dd className="text-right min-w-0">
+                  {row.href ? (
+                    <a
+                      href={row.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-mono text-primary hover:underline truncate max-w-[260px]"
+                      title={row.href}
+                    >
+                      <span className="truncate">{row.value}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                    </a>
+                  ) : (
+                    <span className="font-mono text-foreground truncate inline-block max-w-[260px] align-bottom">
+                      {row.value}
+                    </span>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
@@ -248,16 +280,30 @@ const N8nServerTab: React.FC<N8nServerTabProps> = ({
             Theo dõi và bật/tắt trực tiếp các luồng tự động hóa đang hoạt động trên máy chủ n8n.
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void loadN8nServerWorkflows()}
-          disabled={isLoadingN8nApi}
-          className="h-8 text-xs gap-1.5 tactile-press shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoadingN8nApi ? "animate-spin" : ""}`} strokeWidth={1.75} />
-          <span>Tải danh sách</span>
-        </Button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {n8nPublicUrl && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => window.open(n8nPublicUrl, "_blank", "noopener,noreferrer")}
+              className="h-8 text-xs gap-1.5 tactile-press"
+              title="Mở giao diện quản trị n8n"
+            >
+              <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>Mở n8n</span>
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void loadN8nServerWorkflows()}
+            disabled={isLoadingN8nApi}
+            className="h-8 text-xs gap-1.5 tactile-press"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingN8nApi ? "animate-spin" : ""}`} strokeWidth={1.75} />
+            <span>Tải danh sách</span>
+          </Button>
+        </div>
       </div>
 
       {!hasApiKey && (

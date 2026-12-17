@@ -61,15 +61,7 @@ const Login = () => {
   };
 
   return (
-    <div className="relative min-h-[100dvh] flex items-center justify-center bg-[hsl(var(--chrome))] text-foreground overflow-hidden px-4 py-10">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background: "radial-gradient(60% 50% at 50% 0%, hsl(var(--primary) / 0.14), transparent 70%)",
-        }}
-      />
-
+    <div className="relative min-h-[100dvh] flex items-center justify-center bg-[hsl(var(--chrome))] text-foreground overflow-x-clip px-4 py-10">
       <button
         type="button"
         onClick={toggleTheme}
@@ -83,7 +75,7 @@ const Login = () => {
       <main className="relative z-10 w-full max-w-[380px]">
         <div className="surface-panel p-7">
           <div className="flex flex-col items-center text-center mb-6">
-            <div className="w-12 h-12 rounded-2xl bg-white/80 dark:bg-white/10 backdrop-blur-md p-1.5 border border-white/80 dark:border-white/15 flex items-center justify-center shadow-xs">
+            <div className="w-12 h-12 rounded-xl bg-card p-1.5 border border-border flex items-center justify-center">
               <img src="/Logo-Bo-Cong-An.webp" alt="Huy hiệu Công an nhân dân" className="w-full h-full object-contain" />
             </div>
             <h1 className="mt-3 text-xl font-bold tracking-tight">CAHY CyberWatch</h1>
@@ -116,7 +108,7 @@ const Login = () => {
               {loading ? (
                 <>
                   <span className="h-4 w-4 rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground animate-spin" />
-                  Đang xác thực...
+                  Đang xác thực…
                 </>
               ) : (
                 <>

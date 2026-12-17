@@ -112,7 +112,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ isAdmin, onOpenSett
         aria-label="Thông báo hệ thống"
         aria-expanded={open}
         title="Thông báo hệ thống"
-        className="relative h-8 w-8 rounded-xl flex items-center justify-center liquid-pill text-muted-foreground hover:text-foreground tactile-press"
+        className="relative h-8 w-8 rounded-lg flex items-center justify-center bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors tactile-press"
       >
         <Bell className="w-4 h-4" strokeWidth={1.75} />
         {unreadCount > 0 && (
@@ -123,7 +123,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ isAdmin, onOpenSett
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-[340px] sm:w-[380px] max-w-[calc(100vw-24px)] rounded-2xl border border-white/75 dark:border-white/15 bg-popover/95 backdrop-blur-2xl shadow-2xl z-50 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-[340px] sm:w-[380px] max-w-[calc(100dvw-1.5rem)] popover-surface z-50 overflow-hidden">
           <div className="px-4 py-3 border-b border-border/60 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-foreground">Thông báo</span>
@@ -147,7 +147,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ isAdmin, onOpenSett
 
           <div className="max-h-[360px] overflow-y-auto divide-y divide-border/40">
             {loading && items.length === 0 ? (
-              <div className="p-8 text-center text-xs text-muted-foreground">Đang tải thông báo...</div>
+              <div className="p-8 text-center text-xs text-muted-foreground">Đang tải thông báo…</div>
             ) : items.length === 0 ? (
               <div className="p-8 text-center space-y-1.5">
                 <Bell className="w-7 h-7 mx-auto text-muted-foreground/40" strokeWidth={1.5} />

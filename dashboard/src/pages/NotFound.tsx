@@ -17,9 +17,9 @@ const NotFound = () => {
           <Compass className="w-5 h-5" strokeWidth={1.75} />
         </div>
         <div className="space-y-1.5">
-          <div className="font-mono text-xs font-semibold text-primary uppercase tracking-wider">
+          <p className="text-xs font-medium text-primary tabular-nums">
             Mã lỗi 404
-          </div>
+          </p>
           <h1 className="text-xl font-bold tracking-tight">
             Không tìm thấy đường dẫn yêu cầu
           </h1>

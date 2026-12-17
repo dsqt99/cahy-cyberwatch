@@ -200,10 +200,10 @@ const TimeRangeFilterBar: React.FC<TimeRangeFilterBarProps> = ({
                   onSelectTimeRange(seg.value);
                   setOpen(false);
                 }}
-                className={`h-7 px-2.5 sm:px-3 rounded-lg text-xs transition-all cursor-pointer tactile-press whitespace-nowrap ${
+                className={`h-7 px-2.5 sm:px-3 rounded-md text-xs transition-colors cursor-pointer tactile-press whitespace-nowrap ${
                   active
-                    ? "bg-primary text-primary-foreground shadow-sm font-semibold"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/60 font-medium"
+                    ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                    : "text-muted-foreground hover:text-foreground hover:bg-card/70 font-medium"
                 }`}
               >
                 {seg.label}
@@ -217,16 +217,16 @@ const TimeRangeFilterBar: React.FC<TimeRangeFilterBarProps> = ({
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className={`h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 liquid-pill hover:brightness-105 tactile-press cursor-pointer whitespace-nowrap ${
+            className={`h-9 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border transition-colors tactile-press cursor-pointer whitespace-nowrap ${
               isCustomActive || open
                 ? "border-primary/45 bg-primary/10 text-primary"
-                : "text-foreground"
+                : "border-border bg-card text-foreground hover:bg-accent"
             }`}
           >
             <CalendarRange className="w-3.5 h-3.5 text-primary shrink-0" strokeWidth={1.75} />
             <span className="tabular-nums">
               {isCustomActive
-                ? `${formatViCompact(customRange.startDate)} – ${formatViCompact(customRange.endDate)}`
+                ? `${formatViCompact(customRange.startDate)} - ${formatViCompact(customRange.endDate)}`
                 : "Tùy chọn"}
             </span>
             <ChevronDown
@@ -238,11 +238,11 @@ const TimeRangeFilterBar: React.FC<TimeRangeFilterBarProps> = ({
           {open && (
             <form
               onSubmit={handleApply}
-              className="absolute right-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/80 dark:border-white/15 bg-popover/98 backdrop-blur-2xl shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] p-4 space-y-3.5 z-50 animate-in fade-in zoom-in-95 duration-150"
+              className="absolute right-0 mt-2 w-[340px] max-w-[calc(100dvw-2rem)] popover-surface p-4 space-y-3.5 z-50"
             >
               <div className="flex items-baseline justify-between gap-2">
                 <div className="text-xs font-semibold text-foreground">Chọn khoảng thời gian</div>
-                <div className="text-[10px] text-muted-foreground">Tuần T4–T3 · Tháng 14–13</div>
+                <div className="text-[11px] text-muted-foreground">Tuần T4-T3, Tháng 14-13</div>
               </div>
 
               {/* Quick preset grid */}
@@ -257,10 +257,10 @@ const TimeRangeFilterBar: React.FC<TimeRangeFilterBarProps> = ({
                       key={preset.label}
                       type="button"
                       onClick={() => handleSelectPreset(preset.range)}
-                      className={`px-2.5 py-2 rounded-xl border text-left transition-all cursor-pointer tactile-press ${
+                      className={`px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer tactile-press ${
                         isCurrentPreset
                           ? "border-primary/50 bg-primary/10 text-primary"
-                          : "border-border/60 bg-background/55 hover:bg-muted/70 text-foreground"
+                          : "border-border bg-background hover:bg-muted/70 text-foreground"
                       }`}
                     >
                       <div className="text-xs font-medium leading-tight">{preset.label}</div>

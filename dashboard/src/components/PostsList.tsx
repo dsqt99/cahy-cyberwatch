@@ -39,7 +39,7 @@ import {
 import { cleanArticleSnippet } from "@/components/dashboard/types";
 
 const triggerClass =
-  "h-9 rounded-xl border border-input/80 bg-background/70 backdrop-blur-sm px-3 text-xs font-medium focus:ring-1 focus:ring-primary/40";
+  "h-9 rounded-lg border border-input bg-card px-3 text-xs font-medium focus:ring-1 focus:ring-ring";
 const validDate = (value?: string) =>
   value && !Number.isNaN(new Date(value).getTime()) ? new Date(value) : null;
 const timeText = (value?: string) =>
@@ -58,7 +58,7 @@ const pageList = (page: number, total: number): (number | "…")[] => {
   return out;
 };
 const dropdownContentClass =
-  "rounded-2xl border border-white/80 dark:border-white/15 bg-popover/95 backdrop-blur-2xl shadow-2xl max-h-72";
+  "popover-surface max-h-72";
 const dateText = (value?: string) =>
   value && !Number.isNaN(new Date(value).getTime())
     ? new Date(value).toLocaleString("vi-VN", {
@@ -400,9 +400,9 @@ export default function PostsList({
           aria-label={`Xem dạng ${label.toLowerCase()}`}
           title={`Xem dạng ${label.toLowerCase()}`}
           onClick={() => update("view", key)}
-          className={`h-8 w-8 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
+          className={`h-8 w-8 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer ${
             view === key
-              ? "bg-white text-foreground shadow-sm border border-black/[0.06] dark:bg-primary/20 dark:text-white dark:border-primary/40"
+              ? "bg-card text-foreground shadow-xs border border-border dark:bg-primary/20 dark:text-foreground dark:border-primary/40"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -420,7 +420,7 @@ export default function PostsList({
         <div
           className={`${
             attached
-              ? "sticky bottom-0 z-20 rounded-b-2xl border-t border-border/60 bg-white dark:bg-slate-900 shadow-[0_-8px_16px_-12px_rgba(15,23,42,0.18)]"
+              ? "sticky bottom-0 z-20 rounded-b-xl border-t border-border bg-card shadow-sticky-bottom"
               : "sticky bottom-3 z-20 surface-panel"
           } ${extra} px-4 py-2.5 pr-20 lg:pr-24 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground`}
         >
@@ -429,8 +429,8 @@ export default function PostsList({
               {loading
                 ? "Đang tải…"
                 : count
-                  ? `${firstShown.toLocaleString("vi-VN")}–${lastShown.toLocaleString("vi-VN")} / ${count.toLocaleString("vi-VN")} bài · ${channel}`
-                  : `0 bài · ${channel}`}
+                  ? `${firstShown.toLocaleString("vi-VN")}-${lastShown.toLocaleString("vi-VN")} / ${count.toLocaleString("vi-VN")} bài (${channel})`
+                  : `0 bài (${channel})`}
             </p>
             <Select value={String(size)} onValueChange={(val) => update("size", val)}>
               <SelectTrigger aria-label="Số bài mỗi trang" className={`${triggerClass} h-8 w-[112px]`}>
@@ -565,7 +565,7 @@ export default function PostsList({
             onChange={(e) => update("start", e.target.value)}
             className="bg-transparent text-xs text-foreground outline-none w-[104px] tabular-nums"
           />
-          <span aria-hidden>–</span>
+          <span aria-hidden>-</span>
           <input
             type="date"
             aria-label="Ngày đăng đến"
@@ -645,8 +645,8 @@ export default function PostsList({
                     <col className="w-[124px]" />
                     <col className="w-[88px]" />
                   </colgroup>
-                  <thead className="sticky top-14 z-10 bg-white dark:bg-slate-900 shadow-[0_8px_16px_-12px_rgba(15,23,42,0.18)]">
-                    <tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <thead className="sticky top-14 z-10 bg-card shadow-sticky-top">
+                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
                       <th className="px-4 py-2.5 font-semibold">Đăng lúc</th>
                       <th className="px-3 py-2.5 font-semibold">Nội dung</th>
                       <th className="px-3 py-2.5 font-semibold">Nguồn</th>
@@ -761,7 +761,6 @@ export default function PostsList({
                     rel="noopener noreferrer"
                   >
                     <img
-                      loading="lazy"
                       src={screenshotUrl(selected.screenshot)}
                       alt="Ảnh chụp bài viết"
                       className="rounded-lg border"

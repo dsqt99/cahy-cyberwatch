@@ -139,7 +139,7 @@ const Index: React.FC = () => {
     <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-[hsl(var(--chrome))] text-foreground flex">
       {/* Desktop Left Navigation Rail */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 h-[100dvh] z-30 transition-[width] duration-200 ${
+        className={`hidden lg:flex flex-col shrink-0 h-[100dvh] z-30 ${
           sidebarCollapsed ? "w-[68px]" : "w-60"
         }`}
       >
@@ -164,7 +164,7 @@ const Index: React.FC = () => {
       {/* Mobile Slide-Over Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
+          <div className="fixed inset-0 bg-foreground/35 dark:bg-background/75" onClick={() => setMobileMenuOpen(false)} />
           <div className="relative w-64 max-w-[82vw] h-full border-r border-sidebar-border z-10">
             <DashboardSidebar
               collapsed={false}
@@ -189,7 +189,7 @@ const Index: React.FC = () => {
 
       {/* Primary Workspace Column */}
       <div className="flex-1 flex flex-col min-w-0 lg:h-[100dvh] lg:overflow-y-auto">
-        <header className="h-14 sticky top-0 z-20 liquid-chrome border-b border-white/60 dark:border-white/[0.08] px-4 lg:px-8 flex items-center justify-between gap-4 shrink-0">
+        <header className="h-14 sticky top-0 z-20 bg-card border-b border-border px-4 lg:px-8 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-4 min-w-0">
             <button
               type="button"
@@ -215,7 +215,7 @@ const Index: React.FC = () => {
               disabled={refreshing || loading}
               aria-label="Đồng bộ dữ liệu"
               title="Đồng bộ dữ liệu"
-              className="h-8 px-3 rounded-xl liquid-pill inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:brightness-105 tactile-press disabled:opacity-50"
+              className="h-8 px-3 rounded-lg bg-background border border-border hover:bg-accent transition-colors inline-flex items-center gap-1.5 text-xs font-medium text-foreground tactile-press disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 text-primary ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
@@ -231,7 +231,7 @@ const Index: React.FC = () => {
         {/* Articles: the pagination bar is the last thing on the page and keeps clear of the chat bubble itself,
             so no bottom padding there (otherwise the bar lifts off the screen edge at the end of the list). */}
         <main
-          className={`flex-1 p-4 lg:px-8 lg:pt-6 max-w-[1600px] w-full ${
+          className={`flex-1 mx-auto p-4 lg:px-8 lg:pt-6 max-w-[1480px] w-full ${
             activeTab === "articles" ? "pb-3 md:pb-0 lg:pb-0" : "pb-24 lg:pb-24"
           }`}
         >
