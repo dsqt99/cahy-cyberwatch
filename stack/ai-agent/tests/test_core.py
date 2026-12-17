@@ -126,14 +126,9 @@ def test_require_admin_or_service(monkeypatch):
         get_settings.cache_clear()
 
 
-def test_emit_langfuse_trace_noop_and_payload(monkeypatch):
-    import asyncio
-    import base64
-
-    import httpx
-
+def test_langfuse_trace_context_noop_and_quote_stripping(monkeypatch):
     from app.config import get_settings
-    from app.tracing import emit_langfuse_trace, utc_now_iso
+    from app.tracing import langfuse_trace_context
 
     monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
     monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
@@ -141,60 +136,17 @@ def test_emit_langfuse_trace_noop_and_payload(monkeypatch):
     try:
         disabled = get_settings()
         assert disabled.langfuse_configured is False
-        sent_noop = asyncio.run(
-            emit_langfuse_trace(
-                disabled,
-                name="noop-test",
-                input_data={"q": "hi"},
-                output_data={"a": "ok"},
-                start_time=utc_now_iso(),
-                end_time=utc_now_iso(),
-            )
-        )
-        assert sent_noop is False
+        with langfuse_trace_context(disabled, name="noop-test", input_data={"q": "hi"}) as (callbacks, root_obs):
+            assert callbacks == [] and root_obs is None
 
-        monkeypatch.setenv("LANGFUSE_BASE_URL", "http://langfuse:3000/")
-        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
-        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-secret")
+        monkeypatch.setenv("LANGFUSE_BASE_URL", ' "http://langfuse:3000/" ')
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", '"pk-lf-test"')
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "'sk-lf-secret'")
         get_settings.cache_clear()
-        enabled = get_settings()
-        assert enabled.langfuse_configured is True
-
-        captured = {}
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            captured["url"] = str(request.url)
-            captured["auth"] = request.headers.get("authorization")
-            captured["ingestion_ver"] = request.headers.get("x-langfuse-ingestion-version")
-            captured["body"] = json.loads(request.content.decode("utf-8"))
-            return httpx.Response(200, json={"partialSuccess": {}})
-
-        sent = asyncio.run(
-            emit_langfuse_trace(
-                enabled,
-                name="cahy-cyberwatch-rag-chat",
-                input_data={"query": "ANTT"},
-                output_data={"answer": "OK"},
-                start_time="2026-12-17T13:00:00+00:00",
-                end_time="2026-12-17T13:00:01+00:00",
-                session_id="sess-1",
-                user_id="admin@cahy.gov.vn",
-                tags=["cahy-cyberwatch", "ANTT"],
-                transport=httpx.MockTransport(handler),
-            )
-        )
-        assert sent is True
-        assert captured["url"] == "http://langfuse:3000/api/public/otel/v1/traces"
-        assert captured["ingestion_ver"] == "4"
-        expected_auth = "Basic " + base64.b64encode(b"pk-lf-test:sk-lf-secret").decode("ascii")
-        assert captured["auth"] == expected_auth
-        span = captured["body"]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
-        assert span["name"] == "cahy-cyberwatch-rag-chat"
-        assert len(span["traceId"]) == 32 and len(span["spanId"]) == 16
-        attrs = {a["key"]: a["value"] for a in span["attributes"]}
-        assert attrs["langfuse.observation.type"]["stringValue"] == "generation"
-        assert attrs["langfuse.session.id"]["stringValue"] == "sess-1"
-        assert attrs["langfuse.user.id"]["stringValue"] == "admin@cahy.gov.vn"
-        assert [v["stringValue"] for v in attrs["langfuse.trace.tags"]["arrayValue"]["values"]] == ["cahy-cyberwatch", "ANTT"]
+        quoted = get_settings()
+        assert quoted.langfuse_base_url == "http://langfuse:3000"
+        assert quoted.langfuse_public_key == "pk-lf-test"
+        assert quoted.langfuse_secret_key == "sk-lf-secret"
+        assert quoted.langfuse_configured is True
     finally:
         get_settings.cache_clear()

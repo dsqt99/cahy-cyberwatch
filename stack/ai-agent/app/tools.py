@@ -194,4 +194,51 @@ def make_tools(repo: Repo, default_channel: str) -> list[BaseTool]:
             f"{_clip(rep['content'], 2500)}"
         )
 
-    return [search_news, news_stats, get_article, latest_trend_report]
+    @tool
+    async def list_sources(
+        search: str = "",
+        platform: Literal["facebook", "tiktok", "bao", ""] = "",
+        limit: int = 30,
+    ) -> str:
+        """Liệt kê danh sách các nguồn tin/kênh/trang đang theo dõi cùng loại nguồn và số bài đã thu thập.
+
+        search: lọc theo một phần tên hoặc đường dẫn nguồn (để trống = tất cả).
+        platform: facebook, tiktok hoặc bao (báo điện tử); để trống = mọi nền tảng.
+        limit: tối đa 50.
+        """
+        rows = await repo.list_sources(search=search or None, platform=platform or None, limit=limit)
+        if not rows:
+            return "Không tìm thấy nguồn theo dõi phù hợp."
+        lines = [f"Tìm thấy {len(rows)} nguồn theo dõi:"]
+        for i, r in enumerate(rows, start=1):
+            lines.append(
+                f"{i}. {r['name']} | {r.get('platform') or ''} ({r.get('source_type') or 'Khác'}) | "
+                f"{r.get('article_count', 0)} bài | {r.get('link') or 'N/A'}"
+            )
+        return "\n".join(lines)
+
+    @tool
+    async def search_rebuttals(
+        query: str = "",
+        status: Literal["draft", "approved", "published", ""] = "",
+        limit: int = 10,
+    ) -> str:
+        """Tìm kiếm các bài viết phản bác / định hướng dư luận đã soạn thảo trong CSDL.
+
+        query: từ khóa trong tiêu đề hoặc nội dung.
+        status: draft (nháp), approved (đã duyệt), published (đã đăng), hoặc để trống = tất cả.
+        limit: tối đa 30.
+        """
+        rows = await repo.search_rebuttals(query=query, status=status or None, limit=limit)
+        if not rows:
+            return "Chưa có bài phản bác phù hợp."
+        lines = [f"Tìm thấy {len(rows)} bài phản bác:"]
+        for i, r in enumerate(rows, start=1):
+            lines.append(
+                f"{i}. [{r.get('status') or 'draft'}] {_fmt_date(r.get('created_at'))} | {r.get('title') or 'Không tiêu đề'}\n"
+                f"   Nội dung: {_clip(r.get('content'), 280)}"
+                + (f"\n   Link đăng: {r['post_url']}" if r.get("post_url") else "")
+            )
+        return "\n".join(lines)
+
+    return [search_news, news_stats, get_article, latest_trend_report, list_sources, search_rebuttals]

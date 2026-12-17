@@ -81,7 +81,7 @@ def get_settings() -> Settings:
         queue_enabled=_bool(os.getenv("NEWS_QUEUE_ENABLED"), True),
         queue_poll_seconds=max(5.0, float(os.getenv("NEWS_QUEUE_POLL_SECONDS", "30"))),
         queue_batch=max(1, min(10, int(os.getenv("NEWS_QUEUE_BATCH", "3")))),
-        langfuse_base_url=(os.getenv("LANGFUSE_BASE_URL") or "http://langfuse:3000").rstrip("/"),
-        langfuse_public_key=os.getenv("LANGFUSE_PUBLIC_KEY", "").strip(),
-        langfuse_secret_key=os.getenv("LANGFUSE_SECRET_KEY", "").strip(),
+        langfuse_base_url=(os.getenv("LANGFUSE_BASE_URL") or "http://langfuse:3000").strip().strip('"').strip("'").rstrip("/"),
+        langfuse_public_key=os.getenv("LANGFUSE_PUBLIC_KEY", "").strip().strip('"').strip("'"),
+        langfuse_secret_key=os.getenv("LANGFUSE_SECRET_KEY", "").strip().strip('"').strip("'"),
     )

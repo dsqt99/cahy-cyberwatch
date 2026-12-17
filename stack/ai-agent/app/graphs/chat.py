@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -55,12 +56,13 @@ def system_prompt(channel: str, tz: str = "Asia/Ho_Chi_Minh", now: datetime | No
         f"Kênh dữ liệu người dùng đang xem: {CHANNEL_LABEL.get(channel, channel)} (mã '{channel}').\n\n"
         "Nguyên tắc:\n"
         "- Mọi số liệu, sự việc, nguồn tin phải lấy từ công cụ (search_news, news_stats, get_article, "
-        "latest_trend_report). Không bịa số liệu hay bài viết. Công cụ không trả kết quả thì nói rõ là không có dữ liệu.\n"
+        "latest_trend_report, list_sources, search_rebuttals). Không bịa số liệu hay bài viết. Công cụ không trả kết quả thì nói rõ là không có dữ liệu.\n"
         "- Câu hỏi có mốc thời gian thì BẮT BUỘC truyền date_from/date_to (YYYY-MM-DD). Các mốc đã tính sẵn:\n"
         f"{range_lines}\n"
         "  Năm/tháng cụ thể (vd 'năm 2025', 'tháng 3') thì lấy trọn kỳ đó (2025-01-01 → 2025-12-31).\n"
         "  Câu hỏi không nêu thời gian thì không lọc theo ngày và nói rõ là số liệu toàn bộ.\n"
-        "- Câu hỏi đếm/xu hướng dùng news_stats; câu hỏi về sự việc cụ thể dùng search_news rồi get_article nếu cần chi tiết.\n"
+        "- Câu hỏi đếm/xu hướng dùng news_stats; câu hỏi về sự việc cụ thể dùng search_news rồi get_article nếu cần chi tiết; "
+        "câu hỏi về danh sách nguồn theo dõi dùng list_sources; câu hỏi về bài phản bác/định hướng dùng search_rebuttals.\n"
         "- Gọi các công cụ độc lập với nhau trong CÙNG MỘT lượt (nhiều lệnh gọi song song), tối đa 3 lượt gọi công cụ "
         "cho mỗi câu hỏi; đủ dữ liệu thì trả lời ngay.\n"
         "- Câu hỏi tổng quan 'tình hình … thế nào' trong một kỳ, gọi song song trong một lượt: news_stats theo sentiment, "
@@ -129,7 +131,7 @@ def build_chat_graph(model: BaseChatModel, tools: list[BaseTool], max_tool_round
 
     graph = StateGraph(MessagesState)
     graph.add_node("agent", agent)
-    graph.add_node("tools", ToolNode(tools))
+    graph.add_node("tools", ToolNode(tools, handle_tool_errors=True))
     graph.add_edge(START, "agent")
     graph.add_conditional_edges("agent", tools_condition)
     graph.add_edge("tools", "agent")
@@ -152,12 +154,20 @@ class ChatEvent:
     text: str = ""
 
 
-async def run_chat(graph, messages: list[BaseMessage], recursion_limit: int = 20) -> AsyncIterator[ChatEvent]:
+async def run_chat(
+    graph,
+    messages: list[BaseMessage],
+    recursion_limit: int = 20,
+    callbacks: list[Any] | None = None,
+) -> AsyncIterator[ChatEvent]:
     """Stream tokens of the agent's answer, announce tool calls, and finish with the final answer text."""
     final = ""
     streamed = False
+    config: dict[str, Any] = {"recursion_limit": recursion_limit, "run_name": "cahy-analyst-agent"}
+    if callbacks:
+        config["callbacks"] = callbacks
     async for mode, payload in graph.astream(
-        {"messages": messages}, stream_mode=["messages", "updates"], config={"recursion_limit": recursion_limit}
+        {"messages": messages}, stream_mode=["messages", "updates"], config=config
     ):
         if mode == "messages":
             chunk, meta = payload

@@ -93,3 +93,45 @@ class FakeRepo:
     async def insert_news(self, **kw):
         self.inserted.append(kw)
         return "news-1"
+
+    async def list_sources(self, *, search=None, platform=None, limit=30):
+        rows = [
+            {
+                "id": "src-fb-1",
+                "name": "BEAT HƯNG HÀ",
+                "link": "https://www.facebook.com/beathungha",
+                "source_type": "Facebook",
+                "platform": "Facebook",
+                "article_count": 12,
+            },
+            {
+                "id": "src-bao-1",
+                "name": "Báo Hưng Yên",
+                "link": "https://baohungyen.vn",
+                "source_type": "Báo điện tử",
+                "platform": "Báo điện tử",
+                "article_count": 8,
+            },
+        ]
+        if search:
+            rows = [r for r in rows if search.lower() in r["name"].lower() or search.lower() in r["link"].lower()]
+        if platform == "facebook":
+            rows = [r for r in rows if r["platform"] == "Facebook"]
+        return rows[:limit]
+
+    async def search_rebuttals(self, *, query="", status=None, limit=10):
+        rows = [
+            {
+                "id": "reb-10",
+                "title": "Làm rõ thông tin thất thiệt trên mạng xã hội",
+                "content": "Cơ quan chức năng đã xác minh và xử lý theo quy định.",
+                "status": "approved",
+                "post_url": "https://congan.hungyen.gov.vn/bai-1",
+                "created_at": datetime(2026, 12, 1, 14, 0),
+            }
+        ]
+        if status:
+            rows = [r for r in rows if r["status"] == status]
+        if query:
+            rows = [r for r in rows if query.lower() in (r["title"] + " " + r["content"]).lower()]
+        return rows[:limit]

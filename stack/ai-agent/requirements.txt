@@ -88,6 +88,8 @@ langgraph-prebuilt==1.1.3
     # via langgraph
 langgraph-sdk==0.4.14
     # via langgraph
+langfuse>=5.0,<6
+    # via cahy-ai-agent
 langsmith==0.16.3
     # via langchain-core
 openai==3.61.0

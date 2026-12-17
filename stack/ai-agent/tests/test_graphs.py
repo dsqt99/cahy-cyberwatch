@@ -123,3 +123,46 @@ async def test_trend_graph_collects_writes_saves():
 def test_period_window_is_naive_vietnam_time():
     start, end = period_window("day", "Asia/Ho_Chi_Minh")
     assert start.tzinfo is None and (end - start).days == 1
+
+
+async def test_list_sources_and_search_rebuttals_tools():
+    tools = {t.name: t for t in make_tools(FakeRepo(), "ANTT")}
+    assert {"search_news", "news_stats", "get_article", "latest_trend_report", "list_sources", "search_rebuttals"} == set(tools)
+
+    src_out = await tools["list_sources"].ainvoke({"platform": "facebook"})
+    assert "BEAT HƯNG HÀ" in src_out and "Báo Hưng Yên" not in src_out
+
+    reb_out = await tools["search_rebuttals"].ainvoke({"status": "approved", "query": "thất thiệt"})
+    assert "approved" in reb_out and "thất thiệt" in reb_out
+
+
+async def test_run_chat_forwards_callbacks_to_langgraph():
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class Recorder(BaseCallbackHandler):
+        def __init__(self) -> None:
+            self.tools: list[str] = []
+            self.chains: list[str] = []
+
+        def on_chain_start(self, serialized, inputs, **kwargs):
+            name = (serialized or {}).get("name") or kwargs.get("name") or ""
+            if name:
+                self.chains.append(str(name))
+
+        def on_tool_start(self, serialized, input_str, **kwargs):
+            self.tools.append(str((serialized or {}).get("name") or ""))
+
+    repo = FakeRepo()
+    model = ScriptedModel(
+        replies=[
+            AIMessage(content="", tool_calls=[{"name": "list_sources", "args": {"platform": "facebook"}, "id": "c1"}]),
+            AIMessage(content="Đang theo dõi BEAT HƯNG HÀ."),
+        ],
+        calls=[],
+    )
+    rec = Recorder()
+    graph = build_chat_graph(model, make_tools(repo, "ANTT"))
+    events = [e async for e in run_chat(graph, chat_messages("ANTT", [], "Có những nguồn FB nào?", "Asia/Ho_Chi_Minh"), callbacks=[rec])]
+    assert events[-1].text == "Đang theo dõi BEAT HƯNG HÀ."
+    assert "list_sources" in rec.tools
+    assert "cahy-analyst-agent" in rec.chains

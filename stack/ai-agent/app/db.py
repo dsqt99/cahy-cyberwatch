@@ -59,6 +59,7 @@ PLATFORM_SQL = (
     "(CASE WHEN n.link ~* '^https?://([a-z0-9-]+\\.)*(facebook\\.com|fb\\.watch|fb\\.com)/' THEN 'Facebook' "
     "WHEN n.link ~* '^https?://([a-z0-9-]+\\.)*tiktok\\.com/' THEN 'TikTok' ELSE 'Báo điện tử' END)"
 )
+SOURCE_PLATFORM_SQL = PLATFORM_SQL.replace("n.link", "s.link")
 PLATFORMS = {"facebook": "Facebook", "tiktok": "TikTok", "bao": "Báo điện tử", "báo": "Báo điện tử", "news": "Báo điện tử"}
 
 NEWS_SELECT = f"""
@@ -219,6 +220,53 @@ class Repo:
             f"SELECT id::text, period, period_start, period_end, channel, content FROM trend_reports {where} "
             "ORDER BY created_at DESC LIMIT 1",
             params,
+        )
+
+    async def list_sources(
+        self, *, search: str | None = None, platform: str | None = None, limit: int = 30
+    ) -> list[dict]:
+        conds, params = ["s.deleted_at IS NULL"], []
+        if search:
+            conds.append("(s.name ILIKE %s OR s.link ILIKE %s)")
+            params.extend([f"%{search}%", f"%{search}%"])
+        plat = PLATFORMS.get((platform or "").strip().lower())
+        if plat:
+            conds.append(f"{SOURCE_PLATFORM_SQL} = %s")
+            params.append(plat)
+        where = " AND ".join(conds)
+        return await self._all(
+            f"""SELECT s.id::text AS id, s.name, COALESCE(s.link, '') AS link,
+                       COALESCE(t.name, 'Khác') AS source_type, {SOURCE_PLATFORM_SQL} AS platform,
+                       count(n.id)::int AS article_count
+                FROM sources s
+                LEFT JOIN types t ON t.id = s.type_id
+                LEFT JOIN news n ON n.source_id = s.id AND n.deleted_at IS NULL
+                WHERE {where}
+                GROUP BY s.id, s.name, s.link, t.name
+                ORDER BY article_count DESC, s.name ASC
+                LIMIT %s""",
+            [*params, max(1, min(int(limit), 50))],
+        )
+
+    async def search_rebuttals(
+        self, *, query: str = "", status: str | None = None, limit: int = 10
+    ) -> list[dict]:
+        conds, params = ["true"], []
+        st = (status or "").strip().lower()
+        if st in {"draft", "approved", "published"}:
+            conds.append("status = %s")
+            params.append(st)
+        for word in [w for w in (query or "").split() if len(w) >= 2][:6]:
+            conds.append("(title ILIKE %s OR content ILIKE %s)")
+            params.extend([f"%{word}%", f"%{word}%"])
+        return await self._all(
+            f"""SELECT id::text AS id, title, content, COALESCE(status, 'draft') AS status,
+                       COALESCE(post_url, '') AS post_url, created_at
+                FROM rebuttals
+                WHERE {' AND '.join(conds)}
+                ORDER BY created_at DESC
+                LIMIT %s""",
+            [*params, max(1, min(int(limit), 30))],
         )
 
     # ---------- writes ----------

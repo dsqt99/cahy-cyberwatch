@@ -31,6 +31,7 @@ def make_chat_model(settings: Settings, *, temperature: float = 0.3, max_tokens:
         max_tokens=max_tokens,
         timeout=settings.llm_timeout,
         max_retries=1,
+        stream_usage=True,
         extra_body=extra_body or None,
     )
 
