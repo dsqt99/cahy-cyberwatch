@@ -154,6 +154,9 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL:-http://langfuse:3000}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
       - SERPER_API_KEY=${SERPER_API_KEY:-}
       - N8N_HOST=${N8N_HOST:-localhost}
       - N8N_PORT=5678
@@ -194,6 +197,28 @@ services:
     ports:
       # Public/LAN web entry point (put behind Cloudflare Tunnel / Caddy / Nginx SSL in prod)
       - "${APP_PORT:-5690}:80"
+    networks:
+      - cahy_net
+
+  langfuse:
+    image: langfuse/langfuse:2
+    container_name: cahy_langfuse
+    restart: unless-stopped
+    depends_on:
+      n8n_postgres:
+        condition: service_healthy
+      postgres_api:
+        condition: service_started
+    ports:
+      # Bind 127.0.0.1 by default; put behind Nginx/Caddy/Cloudflare Tunnel when attaching a domain
+      - "${LANGFUSE_BIND_ADDR:-127.0.0.1}:${LANGFUSE_PORT:-3000}:3000"
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@n8n_postgres:5432/langfuse
+      - NEXTAUTH_URL=${LANGFUSE_NEXTAUTH_URL:-http://localhost:3000}
+      - NEXTAUTH_SECRET=${LANGFUSE_NEXTAUTH_SECRET:-change-this-langfuse-nextauth-secret}
+      - SALT=${LANGFUSE_SALT:-change-this-langfuse-salt}
+      - TELEMETRY_ENABLED=false
+      - LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES=false
     networks:
       - cahy_net
 

@@ -19,10 +19,12 @@ async function ensureDatabaseAndSchema() {
   });
   await adminClient.connect();
   try {
-    const check = await adminClient.query('SELECT 1 FROM pg_database WHERE datname = $1', [PG_DATABASE]);
-    if (check.rowCount === 0) {
-      console.log(`[CAHY Postgres API] Creating database "${PG_DATABASE}"...`);
-      await adminClient.query(`CREATE DATABASE "${PG_DATABASE}"`);
+    for (const dbName of [PG_DATABASE, 'langfuse']) {
+      const check = await adminClient.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);
+      if (check.rowCount === 0) {
+        console.log(`[CAHY Postgres API] Creating database "${dbName}"...`);
+        await adminClient.query(`CREATE DATABASE "${dbName}"`);
+      }
     }
   } finally {
     await adminClient.end();
