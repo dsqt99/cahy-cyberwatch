@@ -165,8 +165,9 @@ def test_emit_langfuse_trace_noop_and_payload(monkeypatch):
         def handler(request: httpx.Request) -> httpx.Response:
             captured["url"] = str(request.url)
             captured["auth"] = request.headers.get("authorization")
+            captured["ingestion_ver"] = request.headers.get("x-langfuse-ingestion-version")
             captured["body"] = json.loads(request.content.decode("utf-8"))
-            return httpx.Response(207, json={"successes": []})
+            return httpx.Response(200, json={"partialSuccess": {}})
 
         sent = asyncio.run(
             emit_langfuse_trace(
@@ -183,13 +184,17 @@ def test_emit_langfuse_trace_noop_and_payload(monkeypatch):
             )
         )
         assert sent is True
-        assert captured["url"] == "http://langfuse:3000/api/public/ingestion"
+        assert captured["url"] == "http://langfuse:3000/api/public/otel/v1/traces"
+        assert captured["ingestion_ver"] == "4"
         expected_auth = "Basic " + base64.b64encode(b"pk-lf-test:sk-lf-secret").decode("ascii")
         assert captured["auth"] == expected_auth
-        batch = captured["body"]["batch"]
-        assert [item["type"] for item in batch] == ["trace-create", "generation-create"]
-        assert batch[0]["body"]["sessionId"] == "sess-1"
-        assert batch[0]["body"]["userId"] == "admin@cahy.gov.vn"
-        assert batch[1]["body"]["traceId"] == batch[0]["body"]["id"]
+        span = captured["body"]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+        assert span["name"] == "cahy-cyberwatch-rag-chat"
+        assert len(span["traceId"]) == 32 and len(span["spanId"]) == 16
+        attrs = {a["key"]: a["value"] for a in span["attributes"]}
+        assert attrs["langfuse.observation.type"]["stringValue"] == "generation"
+        assert attrs["langfuse.session.id"]["stringValue"] == "sess-1"
+        assert attrs["langfuse.user.id"]["stringValue"] == "admin@cahy.gov.vn"
+        assert [v["stringValue"] for v in attrs["langfuse.trace.tags"]["arrayValue"]["values"]] == ["cahy-cyberwatch", "ANTT"]
     finally:
         get_settings.cache_clear()

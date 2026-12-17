@@ -150,10 +150,10 @@ cat cahy_cyberwatch.sql | docker exec -i cahy_n8n_postgres psql -U postgres -d c
   ssh -L 5678:127.0.0.1:5678 -L 6080:127.0.0.1:6080 -L 8010:127.0.0.1:8010 user@server-ip
   ```
 - Đặt **Nginx / Caddy / Cloudflare Tunnel (HTTPS)** trỏ vào `http://127.0.0.1:5690` cho người dùng cuối.
-- **Kích hoạt Langfuse Tracing cho Chatbot (tùy chọn):**
-  1. Nếu gắn domain cho Langfuse, cập nhật `LANGFUSE_NEXTAUTH_URL=https://langfuse.yourdomain.com` trong `.env` và trỏ reverse proxy HTTPS về `http://127.0.0.1:3000`, sau đó `docker compose up -d langfuse`.
-  2. Truy cập Langfuse (`http://127.0.0.1:3000` hoặc domain vừa gắn) → đăng ký tài khoản → tạo Project → **Settings -> API Keys -> Create new API keys**.
-  3. Dán `LANGFUSE_PUBLIC_KEY=pk-lf-...` và `LANGFUSE_SECRET_KEY=sk-lf-...` vào `.env`, rồi chạy `docker compose up -d cahy_ai n8n` để Trợ lý AI tự động đẩy trace mỗi lượt hỏi đáp về Langfuse.
+- **Kích hoạt Langfuse v4 Tracing cho Chatbot (tùy chọn):**
+  1. Nếu gắn domain cho Langfuse, cập nhật `LANGFUSE_NEXTAUTH_URL=https://langfuse.yourdomain.com` trong `.env` và trỏ reverse proxy HTTPS về `http://127.0.0.1:3100`, sau đó `docker compose up -d langfuse langfuse_worker`.
+  2. Truy cập Langfuse (`http://127.0.0.1:3100` hoặc domain vừa gắn) → đăng ký tài khoản → tạo Project → **Settings -> API Keys -> Create new API keys**.
+  3. Dán `LANGFUSE_PUBLIC_KEY=pk-lf-...` và `LANGFUSE_SECRET_KEY=sk-lf-...` vào `.env`, rồi chạy `docker compose up -d cahy_ai n8n` để Trợ lý AI tự động đẩy trace OTLP về Langfuse.
 - **Các lệnh thường dùng:**
   ```bash
   docker compose up -d --build               # Cập nhật & build lại toàn bộ
