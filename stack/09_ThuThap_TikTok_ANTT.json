@@ -1,0 +1,1010 @@
+{
+  "name": "09. Thu thập - TikTok (ANTT - Ẩn danh)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 6-23 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c09a0000-0000-4000-8000-000000000001",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 600) }}"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        300
+      ],
+      "id": "c09a0000-0000-4000-8000-000000000002",
+      "name": "Trễ ngẫu nhiên đầu lượt (0-10 phút)",
+      "webhookId": "7c8fd09d-fd66-4c40-8253-3d4dff887f0f",
+      "disabled": true,
+      "notes": "Lệch giờ ngẫu nhiên để lịch quét không đều đúng phút mỗi giờ (giảm dấu hiệu bot)."
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT s.*, 'ANTT' AS channel\nFROM sources s\nWHERE s.deleted_at IS NULL\n  AND s.parent_id = '758315bc-29b3-434f-9b84-1db07da68f26'::uuid\n  AND COALESCE(s.link, '') ~* 'tiktok\\.com/(@|tag/|search)'\nORDER BY COALESCE(s.updated_at, s.created_at) ASC\nLIMIT $1::int",
+        "options": {
+          "queryReplacement": "={{ [ Math.min(20, Math.max(1, Number($env.TIKTOK_BATCH_LIMIT || 5))) ] }}"
+        }
+      },
+      "id": "c09a0000-0000-4000-8000-000000000003",
+      "name": "Get TikTok Sources (Round-Robin)",
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000004",
+      "name": "Loop Sources",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 30) + 30 }}"
+      },
+      "id": "c09a0000-0000-4000-8000-000000000005",
+      "name": "Wait",
+      "webhookId": "458229fa-7239-4941-a2f8-97d816bde3ed",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        400
+      ],
+      "disabled": true
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE sources SET updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ [ $('Loop Sources').item.json.id ] }}"
+        }
+      },
+      "id": "c09a0000-0000-4000-8000-000000000006",
+      "name": "Mark Source Scanned",
+      "position": [
+        1100,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://cahy_agent:5680/webhook/tiktok_get_posts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cahy-token",
+              "value": "={{ $env.WEBHOOK_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $('Loop Sources').item.json.link }}"
+            },
+            {
+              "name": "profile_id",
+              "value": "={{ $env.TIKTOK_CRAWL_PROFILE || 'tiktok-public-anon' }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ /tiktok\\.com\\/@/i.test($('Loop Sources').item.json.link || '') ? 15 : 30 }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        400
+      ],
+      "id": "c09a0000-0000-4000-8000-000000000007",
+      "name": "Fetch TikTok Posts (:5680)",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Profiles: videos newer than the previous scan (+1h margin, clamped to 3h..48h).\n// Hashtag/keyword sources: TikTok ranks results by relevance, so keep the last TIKTOK_SEARCH_MAX_AGE_DAYS days (default 7);\n// links already in news are skipped by \"Đã lưu chưa?\". Always returns >= 1 item so the source loop keeps going.\nconst src = $('Loop Sources').first().json;\nconst res = $input.first().json;\nconst kind = (res.target && res.target.kind) || (/tiktok\\.com\\/@/i.test(src.link || '') ? 'profile' : 'search');\nlet since;\nif (kind === 'profile') {\n  const last = src.updated_at ? new Date(src.updated_at).getTime() : null;\n  const hours = Math.min(48, Math.max(3, last ? Math.ceil((Date.now() - last) / 3600000) + 1 : 24));\n  since = Date.now() - hours * 3600000;\n} else {\n  const days = Math.min(30, Math.max(1, Number($env.TIKTOK_SEARCH_MAX_AGE_DAYS || 7)));\n  since = Date.now() - days * 86400000;\n}\nconst account = res.account || {};\nconst page_info = {\n  ...src,\n  source_kind: kind,\n  source_label: (res.target && res.target.label) || src.name || '',\n  tiktok_username: kind === 'profile' ? account.username || String(src.link || '').split('@')[1]?.split(/[/?]/)[0] || '' : '',\n};\nconst userOf = (p) => String((p.author && p.author.url) || p.permalink_url || '').match(/@([^/?#]+)/)?.[1] || page_info.tiktok_username;\nconst posts = (res.posts?.data || [])\n  .filter((p) => new Date(p.created_time).getTime() >= since)\n  .map((p) => ({ ...p, author_username: userOf(p) }));\nif (!posts.length) return [{ json: { skip: true, page_info } }];\nreturn posts.map((post) => ({ json: { post, page_info } }));"
+      },
+      "onError": "continueRegularOutput",
+      "id": "c09a0000-0000-4000-8000-000000000008",
+      "name": "posts",
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c09-has-posts",
+              "leftValue": "={{ $json.skip === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000009",
+      "name": "Có video mới?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000010",
+      "name": "Post Info",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id FROM news WHERE link = $1 AND deleted_at IS NULL LIMIT 1",
+        "options": {
+          "queryReplacement": "={{ [ $('Post Info').item.json.post.permalink_url ] }}"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "id": "c09a0000-0000-4000-8000-000000000011",
+      "name": "Đã lưu chưa?",
+      "position": [
+        2200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c09-new",
+              "leftValue": "={{ $json }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000012",
+      "name": "Video mới?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 4) + 2 }}"
+      },
+      "id": "c09a0000-0000-4000-8000-000000000013",
+      "name": "Wait1",
+      "webhookId": "80738be1-d31a-4f83-81e3-0c822c261329",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "00d3fb43-1b2f-4771-8c50-cb2926297453",
+              "name": "system_prompt",
+              "value": "Bạn là chuyên gia phân tích nội dung từ video TikTok (dựa trên mô tả và hashtag của video).  \nNhiệm vụ của bạn là kiểm tra nội dung video có thực sự liên quan đến tình hình an ninh trật tự tỉnh Hưng Yên hoặc tỉnh Thái Bình không.\nHãy đánh giá nó thuộc loại nào: \"Tích cực\", \"Tiêu cực\" về tình hình an ninh trật tự hay tin tức nóng cũng như tóm tắt nội dung chính của video trong 3-5 câu. \n\n** LƯU Ý: ** \n- Bỏ qua các video có nội dung không liên quan đến tình hình an ninh trật tự  tỉnh Hưng Yên hoặc tỉnh Thái Bình.  \n- Chỉ trả lời bằng tiếng Việt.\n- Nếu nội dung liên quan đến nội dung hot hiện tại \"Bầu cử quốc hộ và hội đồng nhân dân\" thì keyword là \"bầu cử\"\n- Bỏ qua các video bán hàng online không có dấu hiệu gây rối.\n\nTrả về kết quả theo định dạng JSON hợp lệ, không kèm chú thích.\nNếu video liên quan tình hình an ninh trật tự hay tin tức nóng tỉnh Hưng Yên hoặc tỉnh Thái Bình:\n{   \n  \"relevance\": true,\n  \"sentiment\": \"Tích cực/Tiêu cực\",   \n  \"summary\": \"Tóm tắt nội dung\",\n  \"keywords\": [\"từ khóa 1\", \"từ khóa 2\", \"từ khóa 3\"] \n}  \nNếu không liên quan đến tình hình an ninh trật tự:\n{   \n  \"relevance\": false,\n  \"sentiment\": \"\",   \n  \"summary\": \"\",\n  \"keywords\": []\n}",
+              "type": "string"
+            },
+            {
+              "id": "5e837cd1-e0f6-4d96-99c8-205a4c1091bf",
+              "name": "user_query",
+              "value": "=Nội dung bài viết: {{ $('Post Info').first().json.post.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000014",
+      "name": "prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2860,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "qwen-4-35b-a3b",
+          "mode": "list",
+          "cachedResultName": "qwen-4-35b-a3b"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $('prompt').item.json.system_prompt }}",
+              "role": "system"
+            },
+            {
+              "content": "=Mô tả video TikTok của tài khoản @{{ $('Post Info').item.json.post.author_username || $('Post Info').item.json.page_info.tiktok_username }} (tìm thấy qua nguồn: {{ $('Post Info').item.json.page_info.source_label || $('Post Info').item.json.page_info.name }}):\n{{ $('Post Info').item.json.post.message }}\nHashtag: {{ ($('Post Info').item.json.post.hashtags || []).join(', ') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000015",
+      "name": "AI phân tích",
+      "notesInFlow": false,
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "alwaysOutputData": false,
+      "retryOnFail": true,
+      "position": [
+        3080,
+        400
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "36lKkzixUTg7ZoLf",
+          "name": "OpenAi account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Model trả JSON dạng chuỗi (có thể kèm <think>, \\`\\`\\`json): parse thành object để các bước sau đọc content.relevance...\nconst msg = $json.message || {};\nlet content = msg.content;\nif (typeof content === 'string') {\n  const text = content.replace(/<think>[\\s\\S]*?<\\/think>/g, '').replace(/```(?:json)?/g, '').trim();\n  const m = text.match(/\\{[\\s\\S]*\\}/);\n  try {\n    content = JSON.parse(m ? m[0] : text);\n  } catch (e) {\n    content = { relevance: false, sentiment: '', summary: '', keywords: [], parse_error: text.slice(0, 500) };\n  }\n}\ncontent = content && typeof content === 'object' ? content : {};\ncontent.relevance = content.relevance === true || String(content.relevance ?? '').toLowerCase() === 'true';\nif (!Array.isArray(content.keywords)) content.keywords = content.keywords ? [String(content.keywords)] : [];\nreturn { json: { output: { ...$json, message: { ...msg, content } } } };"
+      },
+      "id": "c09a0000-0000-4000-8000-000000000016",
+      "name": "output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1023225e-a06e-474e-a43d-e18698f57081",
+              "leftValue": "={{ $json.output.message.content.relevance === true }}",
+              "rightValue": "Thái Bình",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000017",
+      "name": "check liên quan",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        400
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM sentiments WHERE deleted_at IS NULL AND name = $1 LIMIT 1",
+        "options": {
+          "queryReplacement": "={{ [$('output').item.json.output.message.content.sentiment] }}"
+        }
+      },
+      "alwaysOutputData": true,
+      "id": "c09a0000-0000-4000-8000-000000000018",
+      "name": "get_sentimentId",
+      "position": [
+        3740,
+        400
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO news (source_id, content, link, publish_date, sentiment_id, summary, keywords, screenshot, channel, metadata) VALUES ($1::uuid, $2, $3, COALESCE(NULLIF($4, '')::timestamp, CURRENT_TIMESTAMP), NULLIF($5, '')::uuid, $6, $7, '', $8, $9::jsonb) RETURNING id, link",
+        "options": {
+          "queryReplacement": "={{ [ $('Post Info').item.json.page_info.id, $('Post Info').item.json.post.message || '', $('Post Info').item.json.post.permalink_url, String($('Post Info').item.json.post.created_time.toDateTime().toLocal()), $('get_sentimentId').item.json.id || '', $('output').item.json.output?.message?.content?.summary || '', ($('output').item.json.output?.message?.content?.keywords || []).join(', '), $('Post Info').item.json.page_info.channel || 'ANTT', JSON.stringify({ platform: 'tiktok', post_id: String($('Post Info').item.json.post.id), source_name: $('Post Info').item.json.page_info.name || '', source_kind: $('Post Info').item.json.page_info.source_kind || 'profile', source_label: $('Post Info').item.json.page_info.source_label || '', parent_id: $('Post Info').item.json.page_info.parent_id || null, author: $('Post Info').item.json.post.author || null, views: $('Post Info').item.json.post.views ?? null, reactions: $('Post Info').item.json.post.reactions ?? null, comments: $('Post Info').item.json.post.comments ?? null, shares: $('Post Info').item.json.post.shares ?? null, collects: $('Post Info').item.json.post.collects ?? null, duration: $('Post Info').item.json.post.duration ?? null, hashtags: $('Post Info').item.json.post.hashtags || [], media: $('Post Info').item.json.post.media || [], media_type: $('Post Info').item.json.post.media_type || 'video', created_time: $('Post Info').item.json.post.created_time || null, created_time_estimated: $('Post Info').item.json.post.created_time_estimated === true, crawled_at: $now.toISO(), crawler: 'cahy_agent/tiktok_get_posts' }) ] }}"
+        }
+      },
+      "id": "c09a0000-0000-4000-8000-000000000019",
+      "name": "Create a row",
+      "position": [
+        3960,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://cahy_agent:5680/webhook/screenshot_tiktok",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cahy-token",
+              "value": "={{ $env.WEBHOOK_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $('Post Info').item.json.post.permalink_url }}"
+            },
+            {
+              "name": "profile_id",
+              "value": "={{ $env.TIKTOK_CRAWL_PROFILE || 'tiktok-public-anon' }}"
+            },
+            {
+              "name": "source",
+              "value": "hungyen"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4180,
+        400
+      ],
+      "id": "c09a0000-0000-4000-8000-000000000020",
+      "name": "Chụp ảnh video (:5680)",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE news SET screenshot = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2::uuid",
+        "options": {
+          "queryReplacement": "={{ [ `/webhook/screenshot-file?path=${$json.outputFilePath[0].split(/[/\\\\]/).slice(-2).join('/')}`, $('Create a row').item.json.id ] }}"
+        }
+      },
+      "id": "c09a0000-0000-4000-8000-000000000021",
+      "name": "Lưu link ảnh",
+      "position": [
+        4400,
+        320
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE news SET screenshot = 'unavailable', updated_at = CURRENT_TIMESTAMP WHERE id = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ [ $('Create a row').item.json.id ] }}"
+        }
+      },
+      "id": "c09a0000-0000-4000-8000-000000000022",
+      "name": "Đánh dấu không chụp được",
+      "position": [
+        4400,
+        500
+      ]
+    },
+    {
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const err = $input.first().json.error;\nconst msg = String(err?.message || err || 'unknown error');\nreturn [{ json: { captcha: /tiktok_captcha|429/.test(msg), error: '⚠️ [CAHY CyberWatch - TikTok] ' + ($('Loop Sources').first().json.name || '') + ': ' + msg.slice(0, 300) } }];"
+      },
+      "id": "c09a0000-0000-4000-8000-000000000023",
+      "name": "Lỗi cào TikTok",
+      "position": [
+        1540,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c09-captcha",
+              "leftValue": "={{ $json.captcha === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c09a0000-0000-4000-8000-000000000024",
+      "name": "Captcha?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "-5335154740",
+        "text": "={{ $json.error }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "None"
+        }
+      },
+      "id": "c09a0000-0000-4000-8000-000000000025",
+      "name": "Báo captcha Telegram",
+      "webhookId": "cff6df04-d894-441f-8089-b5198240ed5b",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        520
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "98sMn2F71zoJjKOv",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cahy-run-tiktok",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "1bd9d5f5-3a5b-45d3-aca3-2b0c09310266",
+      "name": "Chạy ngay (webhook nội bộ)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        520
+      ],
+      "webhookId": "3e8c3202-1903-4a3d-8ca1-a18af3d26977",
+      "notes": "Dashboard \"Quét ngay\" -> cahy_agent /api/agent/trigger-collection. Không mở ra ngoài: nginx chặn /webhook/."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Chỉ cahy_agent (có WEBHOOK_TOKEN) được kích hoạt; sai token thì dừng, không chạy gì.\nconst headers = $input.first().json.headers || {};\nconst expected = $env.WEBHOOK_TOKEN || '';\nif (!expected || headers['x-cahy-token'] !== expected) return [];\nreturn [{ json: { triggeredBy: 'dashboard', at: new Date().toISOString() } }];"
+      },
+      "id": "362daf5f-0962-4f99-8cb5-459564ca59ed",
+      "name": "Kiểm tra token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        520
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Trễ ngẫu nhiên đầu lượt (0-10 phút)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trễ ngẫu nhiên đầu lượt (0-10 phút)": {
+      "main": [
+        [
+          {
+            "node": "Get TikTok Sources (Round-Robin)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get TikTok Sources (Round-Robin)": {
+      "main": [
+        [
+          {
+            "node": "Loop Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Sources": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Mark Source Scanned",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Source Scanned": {
+      "main": [
+        [
+          {
+            "node": "Fetch TikTok Posts (:5680)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch TikTok Posts (:5680)": {
+      "main": [
+        [
+          {
+            "node": "posts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lỗi cào TikTok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "posts": {
+      "main": [
+        [
+          {
+            "node": "Có video mới?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Có video mới?": {
+      "main": [
+        [
+          {
+            "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post Info": {
+      "main": [
+        [
+          {
+            "node": "Loop Sources",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Đã lưu chưa?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đã lưu chưa?": {
+      "main": [
+        [
+          {
+            "node": "Video mới?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video mới?": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "prompt": {
+      "main": [
+        [
+          {
+            "node": "AI phân tích",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI phân tích": {
+      "main": [
+        [
+          {
+            "node": "output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "output": {
+      "main": [
+        [
+          {
+            "node": "check liên quan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check liên quan": {
+      "main": [
+        [
+          {
+            "node": "get_sentimentId",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_sentimentId": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Chụp ảnh video (:5680)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chụp ảnh video (:5680)": {
+      "main": [
+        [
+          {
+            "node": "Lưu link ảnh",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Đánh dấu không chụp được",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lưu link ảnh": {
+      "main": [
+        [
+          {
+            "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đánh dấu không chụp được": {
+      "main": [
+        [
+          {
+            "node": "Post Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lỗi cào TikTok": {
+      "main": [
+        [
+          {
+            "node": "Captcha?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Captcha?": {
+      "main": [
+        [
+          {
+            "node": "Báo captcha Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chạy ngay (webhook nội bộ)": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiểm tra token": {
+      "main": [
+        [
+          {
+            "node": "Get TikTok Sources (Round-Robin)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "id": "cahyTikTokCrawl09",
+  "tags": []
+}

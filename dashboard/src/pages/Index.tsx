@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Menu, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChannelType, getStartDate, onAuthChange, signOut } from "@/lib/supabase";
+import { getCurrentReportingWeek } from "@/lib/reportingRanges";
 import { useAppTheme } from "@/lib/theme";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import DashboardSidebar from "@/components/dashboard/DashboardSidebar";
@@ -39,13 +40,10 @@ const Index: React.FC = () => {
       ? requested
       : (localStorage.getItem("current_channel") as ChannelType) || "ANTT";
   });
-  const [timeRange, setTimeRange] = useState<TimeRangeValue>("day");
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>("week");
   const [customRange, setCustomRange] = useState<CustomDateRange>(() => {
-    const today = new Date();
-    const fmt = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const todayStr = fmt(today);
-    return { startDate: todayStr, endDate: todayStr };
+    const wk = getCurrentReportingWeek();
+    return { startDate: wk.startDate, endDate: wk.endDate };
   });
 
   const navigate = useNavigate();
@@ -230,7 +228,13 @@ const Index: React.FC = () => {
           </div>
         </header>
 
-        <main className="flex-1 p-4 pb-24 lg:px-8 lg:pt-6 lg:pb-24 max-w-[1600px] w-full">
+        {/* Articles: the pagination bar is the last thing on the page and keeps clear of the chat bubble itself,
+            so no bottom padding there (otherwise the bar lifts off the screen edge at the end of the list). */}
+        <main
+          className={`flex-1 p-4 lg:px-8 lg:pt-6 max-w-[1600px] w-full ${
+            activeTab === "articles" ? "pb-3 md:pb-0 lg:pb-0" : "pb-24 lg:pb-24"
+          }`}
+        >
           {dataError && (
             <div role="alert" className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
               {dataError}{" "}
@@ -249,17 +253,15 @@ const Index: React.FC = () => {
             <TimeRangeFilterBar
               timeRange={timeRange}
               customRange={customRange}
+              onSelectTimeRange={(next) => setTimeRange(next)}
               onApplyCustomRange={(next) => {
                 setCustomRange(next);
                 setTimeRange("custom");
               }}
-              onResetToday={() => {
-                const now = new Date();
-                const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
-                  now.getDate()
-                ).padStart(2, "0")}`;
-                setCustomRange({ startDate: today, endDate: today });
-                setTimeRange("day");
+              onResetDefault={() => {
+                const wk = getCurrentReportingWeek();
+                setCustomRange({ startDate: wk.startDate, endDate: wk.endDate });
+                setTimeRange("week");
               }}
             />
           )}
@@ -301,7 +303,9 @@ const Index: React.FC = () => {
             />
           )}
 
-          {activeTab === "alerts" && <ComprehensiveReport channel={channel} refreshVersion={refreshVersion} />}
+          {activeTab === "alerts" && (
+            <ComprehensiveReport channel={channel} refreshVersion={refreshVersion} isAdmin={isAdmin} />
+          )}
           {activeTab === "rebuttals" && isAdmin && <RebuttalManagement channel={channel} userRole={userRole} />}
           {activeTab === "workflows" && isAdmin && <WorkflowControlCenter channel={channel} userRole={userRole} />}
           {activeTab === "sources" && isAdmin && <SourceManagement />}

@@ -8,12 +8,96 @@ function authHeaders(token) {
   };
 }
 
+const { AsyncLocalStorage } = require('node:async_hooks');
+
+// How long a request may wait for its turn (profile queue + browser slot, combined) before it is refused
+// with 503 agent_busy. Callers (n8n HTTP nodes) time out after 120-240 s, so waiting longer than that
+// only leaves a "zombie" job that runs after its caller already gave up. 0 = wait forever.
+function waitBudgetMs() {
+  const s = Number(process.env.QUEUE_WAIT_SECONDS);
+  return Number.isFinite(s) && s >= 0 ? s * 1000 : 60000;
+}
+
+function busyError(message) {
+  return Object.assign(new Error(`agent_busy: ${message}`), { status: 503, noRetry: true });
+}
+
+// Carries the wait deadline of the request that enqueued a job down to acquire() inside it.
+const waitContext = new AsyncLocalStorage();
+
 // One browser per profile: FoxProfile returns 409 on a second launch, so queue jobs per profile.
+// A job that has not started when its wait budget runs out is dropped and its caller gets 503 agent_busy.
 const queues = new Map();
-function enqueue(key, job) {
-  const next = (queues.get(key) ?? Promise.resolve()).then(job, job);
-  queues.set(key, next.catch(() => {}));
-  return next;
+function enqueue(key, job, { maxWaitMs } = {}) {
+  const budget = maxWaitMs ?? waitBudgetMs();
+  const deadline = budget > 0 ? Date.now() + budget : Infinity;
+  let started = false;
+  let expired = false;
+  let timer;
+  const prev = queues.get(key) ?? Promise.resolve();
+  const run = waitContext.run({ deadline }, () =>
+    prev.then(() => {
+      if (expired) return undefined; // caller already got 503: do not run the work late
+      started = true;
+      return job();
+    }),
+  );
+  queues.set(key, run.catch(() => {}));
+  if (!Number.isFinite(deadline)) return run;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      if (started) return;
+      expired = true;
+      reject(busyError(`profile ${key} is busy with other jobs (waited ${Math.round(budget / 1000)}s)`));
+    }, budget);
+  });
+  return Promise.race([run, timeout]).finally(() => clearTimeout(timer));
+}
+
+// Profiles an admin opened by hand (dashboard "login" / profile launch) to sign in through noVNC. The agent
+// does not track those browsers, so without this a job on the same profile would see 409 "already running"
+// and stop the browser mid-login. Held profiles refuse jobs with 423 until released or the hold expires.
+const manualHolds = new Map();
+const HOLD_MS = 60 * 60 * 1000;
+
+function holdProfile(profileId, ms = HOLD_MS) {
+  manualHolds.set(profileId, { since: new Date().toISOString(), until: Date.now() + ms });
+  const warm = sessions.get(profileId);
+  if (warm) {
+    clearTimeout(warm.timer); // keep the browser, but stop the idle timer from closing it under the admin
+    sessions.delete(profileId);
+  }
+}
+
+function releaseProfile(profileId) {
+  return manualHolds.delete(profileId);
+}
+
+function getHeldProfiles() {
+  return Object.fromEntries(
+    Array.from(manualHolds.keys()).flatMap((id) => {
+      const h = heldProfile(id);
+      return h ? [[id, { since: h.since, until: new Date(h.until).toISOString() }]] : [];
+    }),
+  );
+}
+
+function heldProfile(profileId) {
+  const h = manualHolds.get(profileId);
+  if (h && Date.now() > h.until) manualHolds.delete(profileId);
+  return manualHolds.get(profileId) ?? null;
+}
+
+function assertNotHeld(profileId) {
+  const h = heldProfile(profileId);
+  if (!h) return;
+  throw Object.assign(
+    new Error(
+      `profile_in_manual_use: profile ${profileId} was opened by an admin at ${h.since}; jobs resume after ` +
+        `fb-login/finish, a manual stop, or ${new Date(h.until).toISOString()}`,
+    ),
+    { status: 423, noRetry: true },
+  );
 }
 
 function getQueuedProfiles() {
@@ -38,20 +122,56 @@ function stopSession(key) {
 function keepSessionWarm(key, api, token, ms) {
   const prev = sessions.get(key);
   if (prev) clearTimeout(prev.timer);
-  const timer = setTimeout(() => enqueue(key, () => stopSession(key)), ms);
+  const timer = setTimeout(() => enqueue(key, () => stopSession(key), { maxWaitMs: 0 }), ms);
   timer.unref?.();
   sessions.set(key, { api, token, timer });
 }
 
-async function stopAllSessions() {
-  await Promise.all(Array.from(sessions.keys()).map((key) => enqueue(key, () => stopSession(key))));
+// POST /launch through a profile-bound `call(method, path)`. FoxProfile answers 409 "Browser already
+// running" when a browser this agent no longer tracks is still up (agent restarted or crashed mid-job:
+// `sessions` is in memory). Jobs on one profile are serialized by enqueue(), so nothing else is using
+// it: stop the orphan and start a clean browser instead of failing every job until someone intervenes.
+// Exception: a profile an admin opened by hand (holdProfile) is never touched.
+async function launchBrowser(call, profileId) {
+  assertNotHeld(profileId);
+  try {
+    return await call('POST', '/launch');
+  } catch (e) {
+    if (e.status !== 409) throw e;
+  }
+  await call('POST', '/stop').catch(() => {});
+  await sleep(1500);
+  return call('POST', '/launch');
 }
 
-// Global cap on simultaneously running capture jobs (max <= 0 = unlimited).
+async function stopAllSessions() {
+  await Promise.all(
+    Array.from(sessions.keys()).map((key) => enqueue(key, () => stopSession(key), { maxWaitMs: 0 })),
+  );
+}
+
+// Global cap on simultaneously running capture jobs (max <= 0 = unlimited). Waiting for a slot shares the
+// wait budget of the request that enqueued the job (see enqueue), so queue + slot wait together stay bounded.
 const gate = { active: 0, waiters: [] };
 async function acquire(max) {
   if (!(max > 0)) return false;
-  while (gate.active >= max) await new Promise((resolve) => gate.waiters.push(resolve));
+  const deadline = waitContext.getStore()?.deadline ?? Infinity;
+  while (gate.active >= max) {
+    const left = deadline - Date.now();
+    if (left <= 0) throw busyError(`all ${max} browser slots are in use`);
+    await new Promise((resolve) => {
+      const wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        const i = gate.waiters.indexOf(wake);
+        if (i >= 0) gate.waiters.splice(i, 1);
+        resolve();
+      }, Math.min(left, 2 ** 31 - 1));
+      gate.waiters.push(wake);
+    });
+  }
   gate.active++;
   return true;
 }
@@ -140,24 +260,44 @@ const DISMISS_ANON_MODAL_SCRIPT = `(() => {
     'div[aria-label="Đóng"]',
     'div[aria-label="Close"]'
   ];
+  // Anonymous post permalinks render the post itself inside a role="dialog" whose header also says
+  // "Đăng nhập": never close or remove a dialog that holds the post.
+  const holdsPost = (el) => Boolean(el && el.querySelector('[role="article"], div[aria-posinset]'));
   let clicked = false;
   for (const sel of closeSelectors) {
     const btn = document.querySelector(sel);
-    if (btn && typeof btn.click === 'function') {
+    if (btn && typeof btn.click === 'function' && !holdsPost(btn.closest('[role="dialog"]'))) {
       btn.click();
       clicked = true;
     }
   }
   for (const dlg of Array.from(document.querySelectorAll('[role="dialog"], #login_popup_cta_form'))) {
+    if (holdsPost(dlg)) continue;
     const hasLogin = Boolean(
       dlg.querySelector('form[action*="login"], input[name="email"], input[name="pass"]') ||
       /đăng nhập|log in/i.test(dlg.innerText || '')
     );
     if (hasLogin) {
       const layer = dlg.closest('div[class]')?.parentElement || dlg;
-      if (layer && layer !== document.body) layer.remove();
+      if (layer && layer !== document.body && !holdsPost(layer)) layer.remove();
       else dlg.remove();
     }
+  }
+  // The login modal leaves a fixed full-screen translucent backdrop that washes out the post in screenshots.
+  for (const el of Array.from(document.querySelectorAll('body *'))) {
+    const cs = getComputedStyle(el);
+    if (cs.position !== 'fixed' || holdsPost(el)) continue;
+    const b = el.getBoundingClientRect();
+    if (b.width < innerWidth * 0.9 || b.height < innerHeight * 0.9) continue;
+    const alpha = Number((cs.backgroundColor.match(/rgba\\([^)]*,\\s*([\\d.]+)\\)/) || [])[1] ?? 1);
+    if (alpha > 0 && alpha < 1) el.style.display = 'none';
+  }
+  // Fixed/sticky top bars (login banner, group name header) cover the post's author line once scrolled to it.
+  for (const el of Array.from(document.querySelectorAll('body *'))) {
+    const cs = getComputedStyle(el);
+    if ((cs.position !== 'fixed' && cs.position !== 'sticky') || holdsPost(el)) continue;
+    const b = el.getBoundingClientRect();
+    if (b.top <= 1 && b.height > 0 && b.height < innerHeight * 0.3) el.style.display = 'none';
   }
   document.documentElement.style.overflow = 'auto';
   document.body.style.overflow = 'auto';
@@ -172,6 +312,11 @@ module.exports = {
   blockProfile,
   unblockProfile,
   getBlockedProfiles,
+  launchBrowser,
+  holdProfile,
+  releaseProfile,
+  getHeldProfiles,
+  assertNotHeld,
   sleep,
   authHeaders,
   enqueue,

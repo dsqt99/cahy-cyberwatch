@@ -109,7 +109,7 @@ async function handleNewsRoutes({ req, res, pathname, q, pool }) {
     `;
     const dataParams = [...params, limit, offset];
     const direction = q.get('sort') === 'oldest' ? 'ASC' : 'DESC';
-    const dataSql = `${NEWS_JOIN_SELECT} ${whereSql} ORDER BY n.created_at ${direction}, n.id ${direction} LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`;
+    const dataSql = `${NEWS_JOIN_SELECT} ${whereSql} ORDER BY n.publish_date ${direction} NULLS LAST, n.created_at ${direction}, n.id ${direction} LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`;
 
     const [countRes, dataRes] = await Promise.all([pool.query(countSql, params), pool.query(dataSql, dataParams)]);
     sendJson(res, 200, {

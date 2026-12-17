@@ -50,8 +50,27 @@ export async function pgRequest<T>(path: string, init: RequestInit = {}): Promis
   return payload
 }
 
-// Call n8n webhook with current session token & audit headers.
-export const n8nFetch = async (url: string, init: RequestInit = {}) => {
+// AI service (cahy_ai, LangGraph) behind nginx at /api/ai. VITE_AI_API_URL overrides it for local dev.
+const rawAiApiUrl = import.meta.env.VITE_AI_API_URL
+export const AI_API_URL = (rawAiApiUrl === undefined ? `${POSTGRES_API_URL}/api/ai` : rawAiApiUrl).replace(/\/+$/, '')
+
+/** Authenticated fetch to the AI service; returns the raw Response (for streaming). */
+export const aiFetch = (path: string, init: RequestInit = {}) => authFetch(`${AI_API_URL}${path}`, init)
+
+/** Authenticated JSON call to the AI service; throws with the server's error message on failure. */
+export async function aiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (!headers.has('Content-Type') && typeof init.body === 'string') headers.set('Content-Type', 'application/json')
+  const res = await aiFetch(path, { ...init, headers })
+  const payload = (await res.json().catch(() => ({}))) as T & { error?: string }
+  if (!res.ok) {
+    throw new Error(payload?.error ? String(payload.error) : `AI API HTTP ${res.status}`)
+  }
+  return payload
+}
+
+// Authenticated fetch with the session token & audit headers (used for the AI service and agent calls).
+export const authFetch = async (url: string, init: RequestInit = {}) => {
   const custom = readStoredCustomSession()
   const headers = new Headers(init.headers)
   if (custom?.accessToken) {

@@ -35,8 +35,8 @@ export interface DashboardStats {
 
 export const TIME_RANGE_LABELS: Record<TimeRangeValue, string> = {
   day: "Hôm nay",
-  week: "7 ngày qua",
-  month: "30 ngày qua",
+  week: "Tuần báo cáo",
+  month: "Tháng báo cáo",
   year: "365 ngày qua",
   all: "Toàn thời gian",
   custom: "Tùy chọn ngày",

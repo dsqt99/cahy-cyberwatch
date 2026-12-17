@@ -9,6 +9,7 @@ const {
   enqueue,
   sessions,
   keepSessionWarm,
+  launchBrowser,
   acquire,
   release,
   pace,
@@ -114,6 +115,61 @@ function extractPermalink(node, postId, fallbackUrl) {
   return `${base}/posts/${postId}`;
 }
 
+// Bounded depth-first search inside one Story node; does not descend into other (shared/attached) stories.
+function findInStory(root, visit, maxDepth = 16) {
+  const rootId = root?.post_id;
+  const stack = [[root, 0]];
+  while (stack.length) {
+    const [node, depth] = stack.pop();
+    if (!node || typeof node !== 'object' || depth > maxDepth) continue;
+    if (node !== root && node.post_id && rootId && String(node.post_id) !== String(rootId)) continue;
+    const hit = visit(node);
+    if (hit !== undefined) return hit;
+    const kids = Array.isArray(node) ? node : Object.values(node);
+    for (let i = kids.length - 1; i >= 0; i--) {
+      if (kids[i] && typeof kids[i] === 'object') stack.push([kids[i], depth + 1]);
+    }
+  }
+  return undefined;
+}
+
+const toCount = (v) => {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (v && typeof v.count === 'number') return v.count;
+  if (v && typeof v.total_count === 'number') return v.total_count;
+  return undefined;
+};
+
+// Author, engagement counters and media of a Comet Story node (all best-effort; missing fields stay null/[]).
+function extractStoryDetails(node) {
+  const author = findInStory(node, (n) => {
+    const a = Array.isArray(n.actors) ? n.actors.find((x) => x && typeof x.name === 'string') : null;
+    return a ? { id: a.id ? String(a.id) : null, name: a.name, url: typeof a.url === 'string' ? a.url.split('?')[0] : null } : undefined;
+  });
+  const reactions = findInStory(node, (n) => toCount(n.reaction_count) ?? toCount(n.reactors));
+  const comments = findInStory(node, (n) =>
+    typeof n.total_comment_count === 'number' ? n.total_comment_count : toCount(n.comment_rendering_instance?.comments),
+  );
+  const shares = findInStory(node, (n) => toCount(n.share_count));
+  const media = [];
+  findInStory(node, (n) => {
+    for (const key of ['photo_image', 'image', 'preferred_thumbnail']) {
+      const uri = n[key]?.uri || n[key]?.image?.uri;
+      if (typeof uri === 'string' && /fbcdn|scontent/.test(uri) && !media.includes(uri)) media.push(uri);
+    }
+    return media.length >= 5 ? true : undefined;
+  });
+  const isVideo = Boolean(findInStory(node, (n) => (n.__typename === 'Video' ? true : undefined)));
+  return {
+    author: author || null,
+    reactions: reactions ?? null,
+    comments: comments ?? null,
+    shares: shares ?? null,
+    media,
+    media_type: isVideo ? 'video' : media.length ? 'photo' : 'text',
+  };
+}
+
 function walkStoryNodes(obj, seen, out, fallbackUrl, depth = 0) {
   if (!obj || typeof obj !== 'object' || depth > 28) return;
   if (Array.isArray(obj)) {
@@ -132,8 +188,22 @@ function walkStoryNodes(obj, seen, out, fallbackUrl, depth = 0) {
         id: postId,
         message,
         created_time: toIsoTimestamp(creationTime),
+        created_time_estimated: !creationTime,
         permalink_url: extractPermalink(obj, postId, fallbackUrl),
+        ...extractStoryDetails(obj),
       });
+    } else if (postId && seen.has(postId)) {
+      // The same story appears several times in the SSR payload: fill fields the first copy lacked.
+      const prev = out.find((p) => p.id === postId);
+      if (prev && (prev.author === null || prev.reactions === null || prev.comments === null || prev.shares === null || !prev.media.length)) {
+        const more = extractStoryDetails(obj);
+        for (const k of ['author', 'reactions', 'comments', 'shares']) if (prev[k] === null && more[k] !== null) prev[k] = more[k];
+        if (!prev.media.length && more.media.length) {
+          prev.media = more.media;
+          prev.media_type = more.media_type;
+        }
+        if (!prev.message && message) prev.message = message;
+      }
     }
   }
 
@@ -188,6 +258,72 @@ const SSR_JSON_SCRIPT = `(() => ({
     .join('\\n')
 }))()`;
 
+const GROUP_ACCESS_SCRIPT = `(() => ({
+  title: document.title || '',
+  text: (document.body && document.body.innerText || '').slice(0, 2500)
+}))()`;
+
+// "Private group" + a standalone "Join Group" button means the logged-in account is not a member (English and
+// Vietnamese UI). A public group the account has not joined still shows posts, so callers also require 0 posts.
+function detectGroupNotJoined(text, title = '') {
+  const t = String(text || '');
+  const isPrivate = /(^|\n)\s*(private group|nhóm riêng tư)\s*($|\n)/i.test(t);
+  const joinButton = /(^|\n)\s*(join group|tham gia nhóm)\s*($|\n)/i.test(t);
+  if (!isPrivate || !joinButton) return null;
+  const name = String(title || '').split('|')[0].trim();
+  return { not_joined: true, group_name: name || null };
+}
+
+// Classifies a group page for the logged-in account (English and Vietnamese UI):
+//   public | private_member | private_not_joined | private_pending | null (unknown).
+// The privacy label ("Private group" / "Public group") starts a line in the header or About card; a standalone
+// "Join Group" button means not a member, "Cancel request" means the request is waiting for an admin.
+function detectGroupAccess(text, title = '') {
+  const t = String(text || '');
+  const label = t.match(/(^|\n)\s*(private group|public group|nhóm riêng tư|nhóm công khai)(?=\s*(·|\n|$))/i);
+  if (!label) return null;
+  const isPrivate = /private group|nhóm riêng tư/i.test(label[2]);
+  const joinButton = /(^|\n)\s*(join group|tham gia nhóm)\s*($|\n)/i.test(t);
+  const pending = /(^|\n)\s*(cancel request|huỷ yêu cầu|hủy yêu cầu)\s*($|\n)/i.test(t);
+  const access = !isPrivate ? 'public' : joinButton ? 'private_not_joined' : pending ? 'private_pending' : 'private_member';
+  return { access, group_name: String(title || '').split('|')[0].trim() || null };
+}
+
+// One Telegram alert per group per day: the same group stays unreadable until someone joins it, and
+// workflows rescan it every hour.
+const NOT_JOINED_ALERT_TTL_MS = 24 * 3600 * 1000;
+const notJoinedAlerted = new Map();
+function shouldAlertNotJoined(targetUrl, now = Date.now()) {
+  const key = String(targetUrl || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+  const last = notJoinedAlerted.get(key);
+  if (last && now - last < NOT_JOINED_ALERT_TTL_MS) return false;
+  notJoinedAlerted.set(key, now);
+  return true;
+}
+
+// Feed posts render only the first lines plus a "Xem thêm"/"See more" button; clicking it expands the
+// text in place (no navigation), so DOM-only posts get their full message.
+const EXPAND_SEE_MORE_SCRIPT = `(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const SEE_MORE = /^(xem thêm|see more)$/i;
+  let clicked = 0;
+  try {
+    for (const art of document.querySelectorAll('[role="article"]')) {
+      const btns = Array.from(art.querySelectorAll('div[role="button"], span[role="button"]'))
+        .filter((b) => SEE_MORE.test((b.innerText || '').trim()));
+      for (const b of btns.slice(0, 2)) {
+        b.click();
+        clicked++;
+        await sleep(350 + Math.random() * 400);
+      }
+    }
+  } catch (e) {
+    // expanding is best effort: the truncated text is still read below
+  }
+  if (clicked) await sleep(1200);
+  return clicked;
+})()`;
+
 const DOM_ARTICLES_SCRIPT = `(() => {
   const articles = Array.from(document.querySelectorAll('[role="article"]'));
   const out = [];
@@ -223,28 +359,107 @@ const DOM_ARTICLES_SCRIPT = `(() => {
         .filter((t) => t.length > 20);
       if (blocks.length) message = blocks.join('\\n');
     }
+    // Expanded posts end with "Ẩn bớt"/"See less"; posts that could not be expanded end with "… Xem thêm".
+    message = message.replace(/\\s*(Ẩn bớt|See less)\\s*$/i, '');
+    const truncated = /(…|\\.\\.\\.)?\\s*(Xem thêm|See more)\\s*$/i.test(message);
+    if (truncated) message = message.replace(/\\s*(…|\\.\\.\\.)?\\s*(Xem thêm|See more)\\s*$/i, '…');
     if (postId && message) {
-      out.push({ id: postId, message, permalink_url: permalink });
+      const authorEl = art.querySelector('h2 a[role="link"], h3 a[role="link"], h4 a[role="link"], strong a[role="link"], h2 strong, h3 strong, h4 strong');
+      const authorName = authorEl ? (authorEl.innerText || '').trim() : '';
+      const media = Array.from(art.querySelectorAll('img[src*="scontent"], img[src*="fbcdn"]'))
+        .filter((img) => (img.naturalWidth || img.width || 0) >= 200)
+        .map((img) => img.getAttribute('src'))
+        .slice(0, 5);
+      out.push({
+        id: postId,
+        message,
+        permalink_url: permalink,
+        author: authorName ? { id: null, name: authorName, url: authorEl.closest('a') ? (authorEl.closest('a').getAttribute('href') || '').split('?')[0] : null } : null,
+        media,
+        media_type: art.querySelector('video') ? 'video' : media.length ? 'photo' : 'text',
+        message_truncated: truncated,
+      });
     }
   }
   return out;
 })()`;
 
+const msgKeyOf = (m) => String(m || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 60);
+const linkKeyOf = (u) => String(u || '').split('?')[0].replace(/\/+$/, '').toLowerCase();
+
+/** DOM articles that have no SSR twin (same id, permalink or message start): they lack a real timestamp. */
+function domOnlyPosts(ssrPosts, domPosts) {
+  const ids = new Set((ssrPosts || []).map((p) => String(p.id)));
+  const links = new Set((ssrPosts || []).map((p) => linkKeyOf(p.permalink_url)).filter(Boolean));
+  const msgs = new Set((ssrPosts || []).map((p) => msgKeyOf(p.message)).filter(Boolean));
+  return (domPosts || []).filter(
+    (p) => p && p.id && !ids.has(String(p.id)) && !links.has(linkKeyOf(p.permalink_url)) && !msgs.has(msgKeyOf(p.message)),
+  );
+}
+
+/**
+ * Pick the story a permalink page's SSR data describes: same id / permalink first, then the same message
+ * start (DOM ids are pfbid tokens while SSR ids are numeric), then the only story on the page.
+ */
+function pickPermalinkStory(domPost, ssrPosts) {
+  const list = (ssrPosts || []).filter((p) => p && p.created_time);
+  if (!list.length) return null;
+  const link = linkKeyOf(domPost.permalink_url);
+  const key = msgKeyOf(String(domPost.message || '').replace(/…$/, '')).slice(0, 30);
+  return (
+    list.find((p) => String(p.id) === String(domPost.id) || (link && linkKeyOf(p.permalink_url) === link)) ||
+    (key && list.find((p) => msgKeyOf(p.message).startsWith(key))) ||
+    (list.length === 1 ? list[0] : null)
+  );
+}
+
+/** DOM post + the SSR story from its permalink page: real time, full text and counters, DOM link kept. */
+function enrichFromPermalink(domPost, story) {
+  const longer = String(story.message || '').length > String(domPost.message || '').replace(/…$/, '').length;
+  return {
+    ...domPost,
+    message: longer ? story.message : domPost.message,
+    message_truncated: longer ? false : domPost.message_truncated,
+    created_time: story.created_time,
+    author: story.author || domPost.author,
+    reactions: story.reactions ?? null,
+    comments: story.comments ?? null,
+    shares: story.shares ?? null,
+    media: story.media && story.media.length ? story.media : domPost.media,
+    media_type: story.media_type && story.media_type !== 'text' ? story.media_type : domPost.media_type,
+    enriched_from_permalink: true,
+  };
+}
+
 function mergePosts(ssrPosts, domPosts, limit) {
   const seenIds = new Set();
   const seenMsgs = new Set();
+  const seenLinks = new Set();
   const merged = [];
+  // msgKeyOf keeps letters/digits only, so emoji or "‼" prefixes added by the DOM rendering do not defeat dedupe.
+  // SSR posts come first so they win over DOM copies of the same post (SSR has real timestamps and counters).
   for (const p of [...(ssrPosts || []), ...(domPosts || [])]) {
     if (!p || !p.id) continue;
     const idKey = String(p.id).trim();
-    const msgKey = String(p.message || '').trim().slice(0, 80);
-    if (seenIds.has(idKey) || (msgKey && seenMsgs.has(msgKey))) continue;
+    const msgKey = msgKeyOf(p.message);
+    const linkKey = linkKeyOf(p.permalink_url);
+    if (seenIds.has(idKey) || (msgKey && seenMsgs.has(msgKey)) || (linkKey && seenLinks.has(linkKey))) continue;
     seenIds.add(idKey);
     if (msgKey) seenMsgs.add(msgKey);
+    if (linkKey) seenLinks.add(linkKey);
     merged.push({
+      author: null,
+      reactions: null,
+      comments: null,
+      shares: null,
+      media: [],
+      media_type: 'text',
+      ...p,
       id: idKey,
       message: String(p.message || '').trim(),
       created_time: p.created_time || new Date().toISOString(),
+      // DOM-only posts carry no timestamp: created_time is then the crawl time, flagged for the DB metadata.
+      created_time_estimated: !p.created_time,
       permalink_url: p.permalink_url || `https://www.facebook.com/posts/${idKey}`,
     });
   }
@@ -252,7 +467,7 @@ function mergePosts(ssrPosts, domPosts, limit) {
   return merged.slice(0, Math.max(1, Number(limit) || 15));
 }
 
-async function fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveMs = 0, allowAnonymous = false }) {
+async function fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveMs = 0, allowAnonymous = false, maxEnrich = 0 }) {
   const warm = sessions.get(profileId);
   if (warm) clearTimeout(warm.timer);
 
@@ -289,7 +504,7 @@ async function fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveM
 
   let launched = false;
   try {
-    if (!warm) await call('POST', '/launch');
+    if (!warm) await launchBrowser(call, profileId);
     launched = true;
 
     // Cold start: land on the home feed first, like a person opening the browser.
@@ -307,6 +522,14 @@ async function fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveM
       await call('POST', '/page/evaluate', { script: DISMISS_ANON_MODAL_SCRIPT }).catch(() => {});
     } else {
       await probeAuth();
+    }
+
+    // The group header ("Public group" / "Private group" + Join button) can be unmounted once the feed scrolls,
+    // so classify the group before any scrolling.
+    let earlyGroupAccess = null;
+    if (!allowAnonymous && /\/groups\//i.test(targetUrl)) {
+      const page = (await call('POST', '/page/evaluate', { script: GROUP_ACCESS_SCRIPT }).catch(() => ({}))).result;
+      earlyGroupAccess = detectGroupAccess(page?.text, page?.title)?.access || null;
     }
 
     // A few trusted PageDown presses with reading pauses (more steps in anonymous mode to load DOM articles).
@@ -334,14 +557,48 @@ async function fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveM
           noRetry: true,
         });
       }
+      // Expand "Xem thêm" first; a click can pop the login modal again, so dismiss it afterwards.
+      const expanded = (await call('POST', '/page/evaluate', { script: EXPAND_SEE_MORE_SCRIPT }).catch(() => ({}))).result;
+      if (expanded) await call('POST', '/page/evaluate', { script: DISMISS_ANON_MODAL_SCRIPT }).catch(() => {});
       const domRes = (await call('POST', '/page/evaluate', { script: DOM_ARTICLES_SCRIPT }).catch(() => ({}))).result;
       if (Array.isArray(domRes)) domArticles = domRes;
+
+      // DOM-only posts carry no timestamp (old posts would pass the time window as "new") and often
+      // a truncated text: open each one's own permalink and read the story from that page's SSR data.
+      const pending = domOnlyPosts(extractPostsFromCometHtml(got.html, { targetUrl, limit: 30 }), domArticles)
+        .filter((p) => /^https:\/\/(www\.)?facebook\.com\//i.test(String(p.permalink_url || '')))
+        .slice(0, maxEnrich);
+      const enriched = new Map();
+      for (const post of pending) {
+        try {
+          await humanPause(2000, 4500);
+          await navigate(post.permalink_url);
+          await humanPause(2500, 4500);
+          await call('POST', '/page/evaluate', { script: DISMISS_ANON_MODAL_SCRIPT }).catch(() => {});
+          const page = (await call('POST', '/page/evaluate', { script: SSR_JSON_SCRIPT })).result;
+          if (/facebook\.com\/(login|checkpoint|recover)|[?&/]login\.php/i.test(String(page?.href || ''))) break;
+          const story = pickPermalinkStory(post, extractPostsFromCometHtml(page?.html || '', { targetUrl: post.permalink_url, limit: 30 }));
+          if (story) enriched.set(post, enrichFromPermalink(post, story));
+        } catch {
+          // keep the DOM copy; created_time_estimated stays true
+        }
+      }
+      if (enriched.size) domArticles = domArticles.map((p) => enriched.get(p) || p);
     } else {
       checkAuthProbe(profileId, String(got.href || ''));
     }
 
+    // A private group the account has not joined renders only its "About" card: no posts, "Join Group" button.
+    let groupGate = null;
+    let groupAccess = null;
+    if (!allowAnonymous && /\/groups\//i.test(String(got.href || targetUrl))) {
+      const page = (await call('POST', '/page/evaluate', { script: GROUP_ACCESS_SCRIPT }).catch(() => ({}))).result;
+      groupGate = detectGroupNotJoined(page?.text, page?.title);
+      groupAccess = earlyGroupAccess || detectGroupAccess(page?.text, page?.title)?.access || null;
+    }
+
     ok = true;
-    return { finalUrl: got.href || targetUrl, html: got.html, domArticles };
+    return { finalUrl: got.href || targetUrl, html: got.html, domArticles, groupGate, groupAccess };
   } finally {
     if (launched) {
       if (ok && keepAliveMs > 0) {
@@ -354,9 +611,8 @@ async function fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveM
   }
 }
 
-async function fetchFbPosts(
-  body,
-  {
+async function fetchFbPosts(body, opts) {
+  const {
     api,
     token,
     defaultProfile = '',
@@ -364,12 +620,15 @@ async function fetchFbPosts(
     keepAliveMs = 180000,
     jitterMs = null,
     maxConcurrent = 1,
-  },
-) {
+  } = opts;
   const targetType = detectTargetType(body?.url, body?.type);
   const targetUrl = normalizeTargetUrl(body?.url, targetType);
   const limit = Math.min(30, Math.max(1, Number(body?.limit) || 15));
   const allowAnonymous = body?.allow_anonymous === true || String(body?.allow_anonymous || '').toLowerCase() === 'true';
+  const fallbackAnonymous =
+    body?.fallback_anonymous === true || String(body?.fallback_anonymous || '').toLowerCase() === 'true';
+  // Permalink visits per run for DOM-only posts (anonymous mode); each costs ~8s and one extra page view.
+  const maxEnrich = Math.min(8, Math.max(0, Number(body?.max_enrich ?? 3) || 0));
 
   let profileId = String(body?.profile_id || (allowAnonymous ? 'fb-public-anon' : defaultProfile) || '').trim();
   if (!profileId && autoProfile) {
@@ -402,7 +661,7 @@ async function fetchFbPosts(
       await pace(profileId, true, jitterMs);
       const held = await acquire(maxConcurrent);
       try {
-        return await fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveMs, allowAnonymous });
+        return await fetchFeedInBrowser({ api, token, profileId, targetUrl, keepAliveMs, allowAnonymous, maxEnrich });
       } finally {
         if (held) release();
         markJobFinished(profileId);
@@ -413,6 +672,7 @@ async function fetchFbPosts(
     const items = allowAnonymous ? mergePosts(ssrItems, fetched.domArticles, limit) : ssrItems;
     recordJobEnd(tracker, 'success', { postsCount: items.length });
 
+    const notJoined = fetched.groupGate?.not_joined && items.length === 0 ? fetched.groupGate : null;
     return {
       ok: true,
       profile_id: profileId,
@@ -420,10 +680,39 @@ async function fetchFbPosts(
       target_type: targetType,
       method: allowAnonymous ? 'anonymous-navigate-ssr' : 'navigate-ssr',
       count: items.length,
+      enriched: items.filter((p) => p.enriched_from_permalink).length,
+      // public | private_member | private_not_joined | private_pending, only for group pages read while logged in
+      ...(fetched.groupAccess ? { group_access: fetched.groupAccess } : {}),
+      ...(notJoined
+        ? {
+            warning: 'group_not_joined',
+            warning_group_name: notJoined.group_name,
+            // true only the first time per group per day, so n8n sends a single Telegram alert
+            warning_new: shouldAlertNotJoined(targetUrl),
+          }
+        : {}),
       posts: { data: items },
     };
   } catch (err) {
     recordJobEnd(tracker, 'error', { error: err.message });
+    if (
+      !allowAnonymous &&
+      fallbackAnonymous &&
+      profileId !== 'fb-public-anon' &&
+      targetType !== 'group' &&
+      (err.status === 401 || err.status === 423)
+    ) {
+      const fallbackRes = await fetchFbPosts(
+        { ...body, profile_id: 'fb-public-anon', allow_anonymous: true, fallback_anonymous: false },
+        opts,
+      );
+      return {
+        ...fallbackRes,
+        fallback_used: true,
+        fallback_from: profileId,
+        fallback_reason: err.message,
+      };
+    }
     throw err;
   }
 }
@@ -432,7 +721,14 @@ module.exports = {
   fetchFbPosts,
   setFeedDelayScale,
   extractPostsFromCometHtml,
+  extractStoryDetails,
   mergePosts,
+  domOnlyPosts,
+  pickPermalinkStory,
+  enrichFromPermalink,
   detectTargetType,
   normalizeTargetUrl,
+  detectGroupNotJoined,
+  detectGroupAccess,
+  shouldAlertNotJoined,
 };

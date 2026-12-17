@@ -14,14 +14,15 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { n8nFetch, onAuthChange } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/api/agent";
+import { onAuthChange } from "@/lib/supabase";
 import {
   sendChatMessage,
   StatusCallback,
   resetSessionId,
   getSessionId,
   setSessionId,
+  fetchChatMessages,
+  fetchChatSessions,
 } from "@/lib/aiChat";
 
 interface DisplayMessage {
@@ -81,59 +82,17 @@ const AIChatBubble = () => {
   const loadHistory = useCallback(
     async (targetSessionId: string) => {
       try {
-        const webhookBase = getN8nWebhookBaseSync();
-        const res = await n8nFetch(`${webhookBase}get_n8n_dashboard_chat_histories`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session_id: targetSessionId }),
-        });
-        if (res.ok) {
-          const textData = await res.text();
-          if (!textData) return;
-          const responseData = JSON.parse(textData);
-          const dataList = Array.isArray(responseData) ? responseData : responseData.messages || [];
-
-          if (dataList && dataList.length > 0) {
-            const loaded: DisplayMessage[] = [];
-            for (const m of dataList) {
-              const msgObj = m.message
-                ? typeof m.message === "string"
-                  ? JSON.parse(m.message)
-                  : m.message
-                : m;
-
-              let roleStr = msgObj.type || msgObj.role || "";
-              let content = msgObj.content || "";
-
-              if (msgObj.id && Array.isArray(msgObj.id)) {
-                if (msgObj.id.includes("HumanMessage")) roleStr = "user";
-                if (msgObj.id.includes("AIMessage") || msgObj.id.includes("SystemMessage"))
-                  roleStr = "assistant";
-              }
-              if (msgObj.kwargs && msgObj.kwargs.content) content = msgObj.kwargs.content;
-              if (msgObj.data && msgObj.data.content) content = msgObj.data.content;
-
-              const role =
-                roleStr === "assistant" ||
-                roleStr === "ai" ||
-                roleStr.toLowerCase().includes("ai")
-                  ? "assistant"
-                  : "user";
-
-              if (content && typeof content === "string") {
-                loaded.push({ role, content });
-              }
-            }
-
-            if (loaded.length > 0) {
-              setMessages(loaded);
-              chatHistoryRef.current = loaded;
-              setTimeout(() => scrollToBottom(), 100);
-            }
-          }
+        const rows = await fetchChatMessages(targetSessionId);
+        const loaded: DisplayMessage[] = rows
+          .filter((r) => r.message?.content)
+          .map((r) => ({ role: r.message.role === "assistant" ? "assistant" : "user", content: r.message.content }));
+        if (loaded.length > 0) {
+          setMessages(loaded);
+          chatHistoryRef.current = loaded;
+          setTimeout(() => scrollToBottom(), 100);
         }
       } catch (err) {
-        console.error("Không thể tải lịch sử chat từ Webhook:", err);
+        console.error("Không thể tải lịch sử chat:", err);
       }
     },
     [scrollToBottom]
@@ -148,102 +107,26 @@ const AIChatBubble = () => {
   const fetchHistoryList = async () => {
     setIsHistoryLoading(true);
     try {
-      const webhookBase = getN8nWebhookBaseSync();
-      const res = await n8nFetch(`${webhookBase}get_n8n_dashboard_chat_sessions`, {
-        method: "GET",
-      });
-      if (res.ok) {
-        const textData = await res.text();
-        if (!textData) return;
-        const responseData = JSON.parse(textData);
-        const dataList = Array.isArray(responseData) ? responseData : responseData.data || [];
-
-        const sessionGroups = new Map<string, Record<string, unknown>[]>();
-        for (const item of dataList) {
-          const sId = (item.session_id || item.sessionId) as string | undefined;
-          if (!sId) continue;
-          if (!sessionGroups.has(sId)) {
-            sessionGroups.set(sId, []);
-          }
-          sessionGroups.get(sId)!.push(item);
-        }
-
-        const finalArray: {
-          session_id: string;
-          preview: string;
-          updated_at: string;
-          latest_id: number;
-          latest_time: number;
-        }[] = [];
-
-        for (const [sId, items] of sessionGroups.entries()) {
-          items.sort((a, b) => {
-            if (a.id && b.id && typeof a.id === "number" && typeof b.id === "number") {
-              return a.id - b.id;
-            }
-            const timeA = new Date((a.created_at as string) || 0).getTime();
-            const timeB = new Date((b.created_at as string) || 0).getTime();
-            return timeA - timeB;
-          });
-
-          const firstItem = items[0];
-          const lastItem = items[items.length - 1];
-
-          let preview = "";
-          try {
-            const rawMsg = firstItem.message || firstItem.content || "";
-            const m = typeof rawMsg === "string" ? JSON.parse(rawMsg) : rawMsg;
-            if (m && m.kwargs && m.kwargs.content) preview = m.kwargs.content;
-            else if (m && m.data && m.data.content) preview = m.data.content;
-            else if (m && m.content) preview = m.content;
-            else if (typeof rawMsg === "string" && !rawMsg.startsWith("{")) preview = rawMsg;
-          } catch {
-            preview = String(firstItem.message || firstItem.content || "");
-          }
-
-          if (!preview || preview.trim() === "" || preview.startsWith("Phiên hội thoại")) {
-            if (items.length > 1) {
-              try {
-                const rawMsg = items[1].message || items[1].content || "";
-                const m = typeof rawMsg === "string" ? JSON.parse(rawMsg) : rawMsg;
-                if (m && m.kwargs && m.kwargs.content) preview = m.kwargs.content;
-                else if (typeof rawMsg === "string" && !rawMsg.startsWith("{")) preview = rawMsg;
-              } catch {
-                // ignore fallback error
-              }
-            }
-          }
-
-          if (!preview || preview.trim() === "") {
-            preview = `Phiên hội thoại ${sId.substring(0, 8)}`;
-          } else {
-            preview = preview.toString().trim();
-            if (preview.length > 44) {
-              preview = preview.substring(0, 44) + "...";
-            }
-          }
-
-          const latestId = typeof lastItem.id === "number" ? lastItem.id : 0;
-          const latestTime = new Date(
-            ((lastItem.created_at || lastItem.updated_at) as string) || 0
-          ).getTime();
-
-          finalArray.push({
-            session_id: sId,
-            preview,
-            updated_at: String(lastItem.created_at || lastItem.updated_at || ""),
-            latest_id: latestId,
-            latest_time: latestTime,
-          });
-        }
-
-        finalArray.sort((a, b) => {
-          if (a.latest_id && b.latest_id) return b.latest_id - a.latest_id;
-          return b.latest_time - a.latest_time;
-        });
-
-        setHistoryList(finalArray);
+      // Rows come ordered by id; group them per session (newest session first)
+      const rows = await fetchChatSessions();
+      const groups = new Map<string, typeof rows>();
+      for (const row of rows) {
+        if (!groups.has(row.session_id)) groups.set(row.session_id, []);
+        groups.get(row.session_id)!.push(row);
       }
+      const sessions = [...groups.entries()].map(([sId, items]) => {
+        const first = items.find((r) => r.message.role === "user") || items[0];
+        const last = items[items.length - 1];
+        const text = (first?.message.content || "").trim();
+        return {
+          session_id: sId,
+          preview: text ? (text.length > 44 ? text.substring(0, 44) + "..." : text) : `Phiên hội thoại ${sId.substring(0, 8)}`,
+          updated_at: String(last?.created_at || ""),
+          latest_id: last?.id || 0,
+        };
+      });
+      sessions.sort((x, y) => y.latest_id - x.latest_id);
+      setHistoryList(sessions);
     } catch (err) {
       console.error("Error fetching session list:", err);
     } finally {
@@ -276,6 +159,16 @@ const AIChatBubble = () => {
     if (isOpen && inputRef.current) {
       inputRef.current.focus();
     }
+  }, [isOpen]);
+
+  // The floating button is hidden while the panel is open: Esc closes it too
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [isOpen]);
 
   const handleSend = async () => {
@@ -526,48 +419,38 @@ const AIChatBubble = () => {
 
   return (
     <>
-      {/* Floating Circular AI Chat Widget */}
-      <div className="fixed bottom-5 right-5 lg:bottom-6 lg:right-6 z-50 flex items-center gap-2.5 group">
-        {!isOpen && (
+      {/* Floating AI button: only while the panel is closed (the panel takes its place, closed from its header or Esc) */}
+      {!isOpen && (
+        <div className="fixed bottom-5 right-5 lg:bottom-6 lg:right-6 z-50 flex items-center gap-2.5 group">
           <span className="pointer-events-none hidden sm:inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold text-foreground bg-popover/90 backdrop-blur-xl border border-white/75 dark:border-white/15 shadow-lg opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200">
             Trợ lý AI
           </span>
-        )}
-        <button
-          type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          aria-label={isOpen ? "Đóng Trợ lý Phân tích AI" : "Mở Trợ lý Phân tích AI"}
-          aria-expanded={isOpen}
-          title={isOpen ? "Đóng Trợ lý AI" : "Trợ lý Phân tích AI"}
-          className={`relative w-14 h-14 rounded-full flex items-center justify-center text-white bg-gradient-to-br from-blue-600 via-primary to-cyan-500 border border-white/40 shadow-[0_14px_34px_-6px_rgba(37,99,235,0.55)] hover:shadow-[0_18px_40px_-6px_rgba(37,99,235,0.7)] hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer ${
-            isOpen ? "" : "ai-widget-float"
-          }`}
-        >
-          {!isOpen && (
+          <button
+            type="button"
+            onClick={() => setIsOpen(true)}
+            aria-label="Mở Trợ lý Phân tích AI"
+            aria-expanded={false}
+            title="Trợ lý Phân tích AI"
+            className="ai-widget-float relative w-14 h-14 rounded-full flex items-center justify-center text-white bg-gradient-to-br from-blue-600 via-primary to-cyan-500 border border-white/40 shadow-[0_14px_34px_-6px_rgba(37,99,235,0.55)] hover:shadow-[0_18px_40px_-6px_rgba(37,99,235,0.7)] hover:scale-110 active:scale-95 transition-all duration-300 cursor-pointer"
+          >
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 rounded-full bg-primary/40 ai-widget-ring"
             />
-          )}
-          <span className="relative z-10 flex items-center justify-center transition-transform duration-300">
-            {isOpen ? (
-              <X className="w-6 h-6 rotate-0 transition-transform duration-200" strokeWidth={2} />
-            ) : (
+            <span className="relative z-10 flex items-center justify-center transition-transform duration-300">
               <Bot className="w-6 h-6 transition-transform duration-200 group-hover:scale-110" strokeWidth={1.9} />
-            )}
-          </span>
-          {!isOpen && (
+            </span>
             <span className="absolute top-0.5 right-0.5 z-10 w-3 h-3 rounded-full bg-emerald-400 border-2 border-white dark:border-slate-900 shadow-xs" />
-          )}
-        </button>
-      </div>
+          </button>
+        </div>
+      )}
 
-      {/* Liquid Glass AI Chat Panel (pop-up above circular widget) */}
+      {/* Liquid Glass AI Chat Panel: anchored where the floating button sits */}
       {isOpen && (
       <div
         ref={chatContainerRef}
-        className="fixed bottom-[86px] right-5 lg:bottom-[92px] lg:right-6 z-50 w-[420px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-200"
-        style={{ height: "min(600px, calc(100dvh - 7.5rem))" }}
+        className="fixed bottom-5 right-5 lg:bottom-6 lg:right-6 z-50 w-[420px] max-w-[calc(100vw-2rem)] origin-bottom-right animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-200"
+        style={{ height: "min(640px, calc(100dvh - 2.5rem))" }}
       >
         <div className="flex flex-col h-full rounded-2xl overflow-hidden relative bg-white/85 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-150 text-card-foreground border border-white/80 dark:border-white/15 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.7)]">
           {/* Header */}
@@ -612,7 +495,8 @@ const AIChatBubble = () => {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                title="Thu nhỏ"
+                title="Thu nhỏ (Esc)"
+                aria-label="Thu nhỏ Trợ lý AI"
               >
                 <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
@@ -688,7 +572,7 @@ const AIChatBubble = () => {
                     Đặt câu hỏi để tổng hợp nhanh số liệu hoặc tra cứu bài viết
                   </p>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Hệ thống truy vấn trực tiếp dữ liệu kênh hiện tại qua luồng phân tích n8n.
+                    Trợ lý AI tra cứu trực tiếp cơ sở dữ liệu của kênh đang xem, mọi số liệu đều lấy từ kho tin.
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 w-full">

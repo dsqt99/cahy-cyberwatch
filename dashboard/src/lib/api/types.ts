@@ -1,5 +1,5 @@
 export type UserRole = 'admin' | 'guest'
-export type AuthProviderType = 'n8n' | 'postgresql'
+export type AuthProviderType = 'postgresql'
 
 export interface Profile {
   id: string
@@ -96,6 +96,7 @@ export interface TrendReportStats {
   negative: number
   neutral: number
   top_keywords?: { keyword: string; count: number }[]
+  top_sources?: { key: string; count: number }[]
 }
 
 export interface TrendReport {

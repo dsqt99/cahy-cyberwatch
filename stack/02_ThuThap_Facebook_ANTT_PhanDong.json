@@ -52,7 +52,7 @@
           "conditions": [
             {
               "id": "1023225e-a06e-474e-a43d-e18698f57081",
-              "leftValue": "={{ $json.output.message.content.relevance.toBoolean() }}",
+              "leftValue": "={{ $json.output.message.content.relevance === true }}",
               "rightValue": "Thái Bình",
               "operator": {
                 "type": "boolean",
@@ -138,7 +138,7 @@
             {
               "id": "fd850a90-6d48-4906-ad39-20350c1899da",
               "leftValue": "={{ $('Post Info').item.json.post.created_time.toDateTime() }}",
-              "rightValue": "={{ $now.minus(3, 'hours') }}",
+              "rightValue": "={{ $now.minus(Math.min(48, Math.max(3, $('Post Info').item.json.page_info.updated_at ? Math.ceil(($now.toMillis() - new Date($('Post Info').item.json.page_info.updated_at).getTime()) / 3600000) + 1 : 24)), 'hours') }}",
               "operator": {
                 "type": "dateTime",
                 "operation": "afterOrEquals"
@@ -193,7 +193,7 @@
         "operation": "executeQuery",
         "query": "SELECT * FROM sentiments WHERE deleted_at IS NULL AND name = $1 LIMIT 1",
         "options": {
-          "queryReplacement": "={{ [$('OpenAI').item.json.message.content.sentiment] }}"
+          "queryReplacement": "={{ [$('output').item.json.output.message.content.sentiment] }}"
         }
       },
       "credentials": {
@@ -214,9 +214,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO news (source_id, content, link, publish_date, sentiment_id, summary, keywords, screenshot, channel) VALUES ($1::uuid, $2, $3, COALESCE(NULLIF($4, '')::timestamp, CURRENT_TIMESTAMP), $5::uuid, $6, $7, '', $8) RETURNING *",
+        "query": "INSERT INTO news (source_id, content, link, publish_date, sentiment_id, summary, keywords, screenshot, channel, metadata) VALUES ($1::uuid, $2, $3, COALESCE(NULLIF($4, '')::timestamp, CURRENT_TIMESTAMP), $5::uuid, $6, $7, '', $8, $9::jsonb) RETURNING *",
         "options": {
-          "queryReplacement": "={{ [ $('Post Info').first().json.page_info.id, $('Post Info').first().json.post.message || '', $('Post Info').item.json.post.permalink_url || `${$('Post Info').item.json.page_info.link}/posts/${String($('Post Info').item.json.post.id).split('_').last()}`, String($('Post Info').first().json.post.created_time.toDateTime().toLocal()), $('get_sentimentId').item.json.id, $('output').item.json.output?.message?.content?.summary || '', ($('output').item.json.output?.message?.content?.keywords || []).join(', '), $('Post Info').first().json.page_info.channel || 'ANTT' ] }}"
+          "queryReplacement": "={{ [ $('Post Info').first().json.page_info.id, $('Post Info').first().json.post.message || '', $('Post Info').item.json.post.permalink_url || `${$('Post Info').item.json.page_info.link}/posts/${String($('Post Info').item.json.post.id).split('_').last()}`, String($('Post Info').first().json.post.created_time.toDateTime().toLocal()), $('get_sentimentId').item.json.id, $('output').item.json.output?.message?.content?.summary || '', ($('output').item.json.output?.message?.content?.keywords || []).join(', '), $('Post Info').first().json.page_info.channel || 'ANTT', JSON.stringify({ platform: 'facebook', post_id: String($('Post Info').item.json.post.id), source_name: $('Post Info').item.json.page_info.name || '', parent_id: $('Post Info').item.json.page_info.parent_id || null, author: $('Post Info').item.json.post.author || null, reactions: $('Post Info').item.json.post.reactions ?? null, comments: $('Post Info').item.json.post.comments ?? null, shares: $('Post Info').item.json.post.shares ?? null, media: $('Post Info').item.json.post.media || [], media_type: $('Post Info').item.json.post.media_type || 'text', created_time: $('Post Info').item.json.post.created_time || null, created_time_estimated: $('Post Info').item.json.post.created_time_estimated === true, crawled_at: $now.toISO(), crawler: 'cahy_agent/fb_get_posts' }) ] }}"
         }
       },
       "credentials": {
@@ -240,9 +240,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n  s.*,\n  CASE\n    WHEN s.parent_id = 'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid THEN 'PhanDong'\n    ELSE 'ANTT'\n  END AS channel\nFROM sources s\nWHERE s.deleted_at IS NULL\n  AND s.parent_id IN (\n    'c315ac35-4378-43b8-8cb1-3885034cc929'::uuid,\n    'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid\n  )\n  AND ($2::boolean = false OR COALESCE(s.link, '') NOT ILIKE '%/groups/%')\nORDER BY COALESCE(s.updated_at, s.created_at) ASC\nLIMIT $1::int",
+        "query": "WITH cfg AS (\n  SELECT\n    LOWER(COALESCE((SELECT setting_value FROM settings WHERE key_name = 'fb_crawl_mode'), CASE WHEN $2::boolean THEN 'anonymous' ELSE 'real' END)) AS crawl_mode,\n    COALESCE(NULLIF((SELECT setting_value FROM settings WHERE key_name = 'fb_crawl_profile'), ''), 'fb-hungyen-main') AS real_profile,\n    LOWER(COALESCE((SELECT setting_value FROM settings WHERE key_name = 'fb_fallback_anonymous'), 'true')) = 'true' AS fallback_anonymous,\n    GREATEST(1, LEAST(50, COALESCE((SELECT NULLIF(setting_value, '')::int FROM settings WHERE key_name = 'fb_real_batch_limit'), $1::int))) AS real_batch_limit\n),\neff AS (\n  SELECT\n    CASE WHEN crawl_mode = 'real' THEN 'real' ELSE 'anonymous' END AS crawl_mode,\n    CASE WHEN crawl_mode = 'real' THEN real_profile ELSE 'fb-public-anon' END AS crawl_profile,\n    (crawl_mode <> 'real') AS allow_anonymous,\n    fallback_anonymous,\n    CASE WHEN crawl_mode = 'real' THEN real_batch_limit ELSE $1::int END AS batch_limit\n  FROM cfg\n)\nSELECT\n  s.*,\n  CASE\n    WHEN s.parent_id = 'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid THEN 'PhanDong'\n    ELSE 'ANTT'\n  END AS channel,\n  eff.crawl_mode,\n  eff.crawl_profile,\n  eff.allow_anonymous,\n  eff.fallback_anonymous\nFROM sources s\nCROSS JOIN eff\nWHERE s.deleted_at IS NULL\n  AND s.parent_id IN (\n    'c315ac35-4378-43b8-8cb1-3885034cc929'::uuid,\n    'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid\n  )\n  AND (eff.allow_anonymous = false OR COALESCE(s.link, '') NOT ILIKE '%/groups/%')\nORDER BY COALESCE(s.updated_at, s.created_at) ASC\nLIMIT (SELECT batch_limit FROM eff)",
         "options": {
-          "queryReplacement": "={{ [ Math.min(20, Math.max(1, Number($env.FB_BATCH_LIMIT || 5))), String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true' ] }}"
+          "queryReplacement": "={{ [ Math.min(50, Math.max(1, Number($env.FB_BATCH_LIMIT || 5))), String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true' ] }}"
         }
       },
       "credentials": {
@@ -265,9 +265,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id FROM news WHERE link IN ($1, $2, $3) AND deleted_at IS NULL LIMIT 1",
+        "query": "SELECT id FROM news WHERE link IN ($1, $2, $3, $4) AND deleted_at IS NULL LIMIT 1",
         "options": {
-          "queryReplacement": "={{ [ `https://www.facebook.com/${$('Post Info').item.json.post.id}`, `${$('Post Info').item.json.page_info.link}/${$('Post Info').item.json.post.id.split('_').last()}`, `${$('Post Info').item.json.page_info.link}/posts/${$('Post Info').item.json.post.id.split('_').last()}` ] }}"
+          "queryReplacement": "={{ [ `https://www.facebook.com/${$('Post Info').item.json.post.id}`, `${$('Post Info').item.json.page_info.link}/${String($('Post Info').item.json.post.id).split('_').last()}`, `${$('Post Info').item.json.page_info.link}/posts/${String($('Post Info').item.json.post.id).split('_').last()}`, String($('Post Info').item.json.post.permalink_url || '').split('?')[0] ] }}"
         }
       },
       "credentials": {
@@ -290,17 +290,19 @@
       ],
       "parameters": {
         "chatId": "-5335154740",
-        "text": "={{ $json.error }}",
+        "text": "={{ '⚠️ [CAHY CyberWatch - Quét FB]\\nLỗi khi quét ' + ($('Url').item?.json?.link || '(không rõ trang)') + ':\\n' + String($json.error?.message || $json.error || 'Unknown error').slice(0, 400) + '\\n\\nChỉ báo lỗi đầu tiên của lượt này; các trang sau có thể lỗi cùng nguyên nhân.' }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "None"
         }
       },
       "credentials": {
         "telegramApi": {
-          "id": "EEl6ydmsTcCXGcwP",
-          "name": "Telegram account dsqt99"
+          "id": "98sMn2F71zoJjKOv",
+          "name": "Telegram account"
         }
-      }
+      },
+      "disabled": true
     },
     {
       "id": "e51241f9-7460-4ac0-a8f9-8c084434d714",
@@ -321,6 +323,12 @@
               "type": "string"
             },
             {
+              "id": "959e8b4a-88b5-4bc7-88dc-3115136b7d92",
+              "name": "system_prompt_phandong",
+              "value": "Bạn là chuyên gia phân tích thông tin trên không gian mạng của Công an tỉnh Hưng Yên, theo dõi các trang, nhóm và tài khoản Facebook có hoạt động chống phá.\nNhiệm vụ: xác định bài viết có cần lưu để theo dõi, đấu tranh phản bác hay không.\n\nrelevance = true khi bài viết có ÍT NHẤT MỘT dấu hiệu sau (ở bất kỳ địa phương nào trong cả nước):\n- Xuyên tạc, bôi nhọ, phủ nhận vai trò lãnh đạo của Đảng, Nhà nước, chế độ; công kích lãnh đạo Đảng, Nhà nước.\n- Bôi nhọ, xuyên tạc lực lượng Công an, Quân đội, cơ quan tư pháp (tòa án, viện kiểm sát), chính quyền các cấp.\n- Xuyên tạc chủ trương, chính sách, pháp luật; xuyên tạc các vụ án, việc bắt giữ, xét xử (nhất là vụ án chính trị, \"nhà hoạt động\", \"tù nhân lương tâm\").\n- Lợi dụng các vấn đề \"dân chủ\", \"nhân quyền\", \"tự do ngôn luận\", tôn giáo, dân tộc, đất đai, khiếu kiện để chống phá, kích động.\n- Kích động biểu tình, gây rối, bất tuân, chia rẽ dân tộc, tôn giáo hoặc chia rẽ nhân dân với chính quyền.\n- Tuyên truyền, quảng bá, kêu gọi ủng hộ tổ chức, cá nhân phản động, chống đối (ví dụ Việt Tân).\n- Tin giả, tin sai sự thật, cắt ghép, suy diễn về tình hình chính trị - xã hội Việt Nam.\n- Mọi nội dung tiêu cực, sai lệch về tình hình an ninh trật tự tỉnh Hưng Yên hoặc tỉnh Thái Bình (cũ).\n- Bài châm biếm, mỉa mai, đặt câu hỏi ám chỉ nhằm hạ uy tín Công an, tòa án, chính quyền Việt Nam (kể cả bài rất ngắn, chỉ một câu) cũng tính là bôi nhọ.\nLưu ý: bài viết đến từ nguồn đã được xếp vào diện theo dõi chống phá, nên đọc cả hàm ý; nhưng chuyện ở nước ngoài không nhắc hay so sánh với Việt Nam thì không tính.\n\nrelevance = false khi bài viết chỉ là: đời sống cá nhân, chúc mừng, quảng cáo, bán hàng; tin tức trung tính không có luận điệu xuyên tạc hay kích động; tin quốc tế không liên quan đến Việt Nam; bài quá ngắn không đủ thông tin.\n\nKhi relevance = true:\n- sentiment: \"Tiêu cực\" nếu bài có luận điệu xuyên tạc, chống phá, kích động hoặc thông tin xấu; \"Trung lập\" nếu chỉ đưa tin về vấn đề nhạy cảm mà không có luận điệu rõ ràng.\n- summary: 3-5 câu tiếng Việt, nêu nội dung chính và luận điệu xuyên tạc/kích động (nếu có), chỉ dựa trên bài viết, không bịa thêm.\n- keywords: 3-6 từ khóa (đối tượng, sự việc, luận điệu). Nếu bài nhắc đến Hưng Yên hoặc Thái Bình thì BẮT BUỘC có từ khóa \"Hưng Yên\" hoặc \"Thái Bình\".\n\nChỉ trả lời bằng tiếng Việt. Trả về đúng một JSON hợp lệ, không kèm chú thích:\n{\n  \"relevance\": true,\n  \"sentiment\": \"Tiêu cực/Trung lập\",\n  \"summary\": \"Tóm tắt nội dung và luận điệu\",\n  \"keywords\": [\"từ khóa 1\", \"từ khóa 2\", \"từ khóa 3\"]\n}\nNếu không cần lưu:\n{\n  \"relevance\": false,\n  \"sentiment\": \"\",\n  \"summary\": \"\",\n  \"keywords\": []\n}",
+              "type": "string"
+            },
+            {
               "id": "5e837cd1-e0f6-4d96-99c8-205a4c1091bf",
               "name": "user_query",
               "value": "=Nội dung bài viết: {{ $('Post Info').first().json.post.message }}",
@@ -329,53 +337,6 @@
           ]
         },
         "options": {}
-      }
-    },
-    {
-      "id": "36944a2d-dec5-4fdf-bc33-19045f6a3128",
-      "name": "analyze1",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.3,
-      "retryOnFail": true,
-      "onError": "continueErrorOutput",
-      "position": [
-        -3328,
-        832
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "https://vllm.anm05.com/v1/chat/completions",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "=Bearer {{ $env.OPENAI_API_KEY }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\n  \"model\": \"qwen-3.6-35b-a3b\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": [\n        {\n          \"type\": \"text\",\n          \"text\": {{ $('prompt').item.json.system_prompt.toJsonString() }}\n        }\n      ]\n    },\n    {\n      \"role\": \"user\",\n      \"content\": [\n        {\n          \"type\": \"text\",\n          \"text\": {{ $('prompt').item.json.user_query.toJsonString() }}\n        }\n      ]\n    }\n  ]\n}",
-        "options": {
-          "redirect": {
-            "redirect": {}
-          }
-        }
-      }
-    },
-    {
-      "id": "833f9d70-7219-459e-aa9f-0a5ecd0cc306",
-      "name": "OpenAI2",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "onError": "continueErrorOutput",
-      "position": [
-        -2816,
-        656
-      ],
-      "parameters": {
-        "jsCode": "const output = $input.first().json.choices[0].message.content;\n\nconst cleanOutput = output\n  .replace(/^```json\\s*/i, \"\")\n  .replace(/\\s*```$/, \"\")\n  .trim();\n\nconst outputCleaned = JSON.parse(cleanOutput);\n\nreturn [\n  {\n    json: {\n      message: {\n        content: outputCleaned,\n      },\n    },\n  },\n];"
       }
     },
     {
@@ -388,20 +349,20 @@
       "retryOnFail": true,
       "onError": "continueErrorOutput",
       "position": [
-        -2880,
-        944
+        -3200,
+        832
       ],
       "parameters": {
         "modelId": {
           "__rl": true,
-          "value": "gpt-5.4-mini",
+          "value": "qwen-4-35b-a3b",
           "mode": "list",
-          "cachedResultName": "GPT-5.4-MINI"
+          "cachedResultName": "qwen-4-35b-a3b"
         },
         "messages": {
           "values": [
             {
-              "content": "={{ $('prompt').item.json.system_prompt }}",
+              "content": "={{ $('Post Info').item.json.page_info?.channel === 'PhanDong' ? $('prompt').item.json.system_prompt_phandong : $('prompt').item.json.system_prompt }}",
               "role": "system"
             },
             {
@@ -409,8 +370,8 @@
             }
           ]
         },
-        "jsonOutput": true,
-        "options": {}
+        "options": {},
+        "simplify": true
       },
       "credentials": {
         "openAiApi": {
@@ -420,27 +381,18 @@
       }
     },
     {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Model trả JSON dạng chuỗi (có thể kèm <think>, ```json): parse thành object để các bước sau đọc content.relevance...\nconst msg = $json.message || {};\nlet content = msg.content;\nif (typeof content === 'string') {\n  const text = content.replace(/<think>[\\s\\S]*?<\\/think>/g, '').replace(/```(?:json)?/g, '').trim();\n  const m = text.match(/\\{[\\s\\S]*\\}/);\n  try {\n    content = JSON.parse(m ? m[0] : text);\n  } catch (e) {\n    content = { relevance: false, sentiment: '', summary: '', keywords: [], parse_error: text.slice(0, 500) };\n  }\n}\ncontent = content && typeof content === 'object' ? content : {};\ncontent.relevance = content.relevance === true || String(content.relevance ?? '').toLowerCase() === 'true';\nif (!Array.isArray(content.keywords)) content.keywords = content.keywords ? [String(content.keywords)] : [];\nreturn { json: { output: { ...$json, message: { ...msg, content } } } };"
+      },
       "id": "fe87040e-f9d8-41de-997c-bdf329c7b6ef",
       "name": "output",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         -2304,
         128
-      ],
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            {
-              "id": "af6f2a76-3a2a-458a-877d-1d7e70449235",
-              "name": "output",
-              "value": "={{ $json }}",
-              "type": "object"
-            }
-          ]
-        },
-        "options": {}
-      }
+      ]
     },
     {
       "id": "ec34ace7-998e-4dc6-a69b-d18344d09a5d",
@@ -543,11 +495,15 @@
             },
             {
               "name": "profile_id",
-              "value": "={{ $env.FB_CRAWL_PROFILE || 'fb-public-anon' }}"
+              "value": "={{ $('Url').item.json.crawl_profile || $env.FB_CRAWL_PROFILE || 'fb-public-anon' }}"
             },
             {
               "name": "allow_anonymous",
-              "value": "={{ String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true' }}"
+              "value": "={{ $('Url').item.json.allow_anonymous ?? (String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true') }}"
+            },
+            {
+              "name": "fallback_anonymous",
+              "value": "={{ $('Url').item.json.fallback_anonymous ?? true }}"
             },
             {
               "name": "limit",
@@ -556,7 +512,7 @@
           ]
         },
         "options": {
-          "timeout": 120000
+          "timeout": 240000
         },
         "sendHeaders": true,
         "headerParameters": {
@@ -635,6 +591,155 @@
         },
         "options": {}
       }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cahy-run-facebook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "89cd73e9-0692-4174-be5c-866511a40f77",
+      "name": "Chạy ngay (webhook nội bộ)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -6872,
+        700
+      ],
+      "webhookId": "76039191-0a91-4fa0-9346-0ff8dd564742",
+      "notes": "Dashboard \"Quét ngay\" -> cahy_agent /api/agent/trigger-collection. Không mở ra ngoài: nginx chặn /webhook/."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Chỉ cahy_agent (có WEBHOOK_TOKEN) được kích hoạt; sai token thì dừng, không chạy gì.\nconst headers = $input.first().json.headers || {};\nconst expected = $env.WEBHOOK_TOKEN || '';\nif (!expected || headers['x-cahy-token'] !== expected) return [];\nreturn [{ json: { triggeredBy: 'dashboard', at: new Date().toISOString() } }];"
+      },
+      "id": "3df9bfeb-6421-4394-8ec4-7ebec4f54133",
+      "name": "Kiểm tra token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -6652,
+        700
+      ]
+    },
+    {
+      "id": "fb-alert-first-only-03",
+      "name": "Cảnh báo lần đầu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -4800,
+        800
+      ],
+      "notes": "Chỉ lỗi đầu tiên của mỗi lượt gửi Telegram (tránh hàng chục tin giống nhau khi mọi trang cùng lỗi).",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wf2-first-alert",
+              "leftValue": "={{ $runIndex }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-wf2-not-joined",
+              "leftValue": "={{ $json.warning_new === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3190f5ec-068d-428f-93ad-c6ce3d5561a3",
+      "name": "Nhóm kín chưa tham gia?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "-5335154740",
+        "text": "={{ '🔒 [CAHY CyberWatch - Quét FB]\\nNhóm kín, tài khoản fb-hungyen-main chưa tham gia nên không đọc được bài:\\n' + ($json.warning_group_name || '(không rõ tên)') + '\\n' + ($json.target_url || $('Url').item?.json?.link || '') + '\\n\\nCần xin vào nhóm bằng tài khoản này, hoặc bỏ nguồn khỏi danh sách. Mỗi nhóm chỉ báo 1 lần/ngày.' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "None"
+        }
+      },
+      "id": "ab180e8b-0606-4c87-a4a3-ed690451c6c4",
+      "name": "Báo nhóm kín chưa tham gia",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        -40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "98sMn2F71zoJjKOv",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE sources\nSET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('group_access', $2::text, 'group_access_at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'))\nWHERE id = $1::uuid AND $2::text <> ''",
+        "options": {
+          "queryReplacement": "={{ [ $('Url').item.json.id, $json.group_access || '' ] }}"
+        }
+      },
+      "id": "0444ec1a-d720-4ccf-9efc-8777d6230aef",
+      "name": "Lưu loại nhóm FB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        420,
+        480
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Ghi sources.metadata.group_access (public | private_member | private_not_joined | private_pending) khi agent đọc được loại nhóm. Không đụng updated_at (mốc xoay vòng)."
     }
   ],
   "connections": {
@@ -803,43 +908,7 @@
       "main": [
         [
           {
-            "node": "analyze1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "analyze1": {
-      "main": [
-        [
-          {
-            "node": "OpenAI2",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
             "node": "OpenAI3",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "OpenAI2": {
-      "main": [
-        [
-          {
-            "node": "output",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Post Info",
             "type": "main",
             "index": 0
           }
@@ -919,14 +988,19 @@
       "main": [
         [
           {
-            "node": "posts",
+            "node": "Nhóm kín chưa tham gia?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lưu loại nhóm FB",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Send a text message1",
+            "node": "Cảnh báo lần đầu?",
             "type": "main",
             "index": 0
           }
@@ -947,6 +1021,75 @@
     "Dừng nếu mất phiên FB?": {
       "main": [
         [],
+        [
+          {
+            "node": "Url",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chạy ngay (webhook nội bộ)": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiểm tra token": {
+      "main": [
+        [
+          {
+            "node": "Get Sources (Round-Robin)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cảnh báo lần đầu?": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dừng nếu mất phiên FB?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nhóm kín chưa tham gia?": {
+      "main": [
+        [
+          {
+            "node": "Báo nhóm kín chưa tham gia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Báo nhóm kín chưa tham gia": {
+      "main": [
         [
           {
             "node": "Url",

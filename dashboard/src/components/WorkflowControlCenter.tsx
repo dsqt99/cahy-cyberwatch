@@ -2,11 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Activity, Camera, Settings2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChannelType, Setting, settingsService } from "@/lib/supabase";
-import {
-  AgentStatusResponse,
-  fetchAgentStatus,
-  getN8nWebhookBaseSync,
-} from "@/lib/api/agent";
+import { AgentStatusResponse, fetchAgentStatus } from "@/lib/api/agent";
 import InfrastructureHeader from "@/components/workflow/InfrastructureHeader";
 import DispatchTab from "@/components/workflow/DispatchTab";
 import N8nServerTab from "@/components/workflow/N8nServerTab";
@@ -62,24 +58,11 @@ const WorkflowControlCenter: React.FC<WorkflowControlCenterProps> = ({ channel, 
     return () => clearInterval(timer);
   }, [refreshInfrastructure]);
 
-  const n8nOrigin = (() => {
-    const base = getN8nWebhookBaseSync();
-    if (base.startsWith("/")) {
-      return typeof window !== "undefined" ? window.location.origin : "http://localhost:5690";
-    }
-    try {
-      return new URL(base).origin;
-    } catch {
-      return typeof window !== "undefined" ? window.location.origin : "http://localhost:5690";
-    }
-  })();
-
   return (
     <div className="space-y-4">
       <InfrastructureHeader
         channel={channel}
         isAdmin={isAdmin}
-        n8nOrigin={n8nOrigin}
         agentStatus={agentStatus}
         isRefreshingStatus={isRefreshingStatus}
         onRefresh={() => void refreshInfrastructure()}

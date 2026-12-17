@@ -24,7 +24,25 @@ server.listen(config.webhookPort, config.webhookHost, () =>
   ),
 );
 
-// Daily screenshot retention sweep
+// Create the S3/MinIO screenshot bucket once storage is reachable (MinIO may start after the agent).
+const { getS3 } = require('../storage/screenshots');
+const s3 = getS3(config);
+if (s3) {
+  (async () => {
+    for (let attempt = 1; attempt <= 30; attempt++) {
+      try {
+        const created = await s3.ensureBucket();
+        log(`s3: bucket ${s3.bucket} ${created ? 'created' : 'ready'} at ${config.s3Endpoint}`);
+        return;
+      } catch (err) {
+        if (attempt === 30) log(`fail s3_init ${err.message}`);
+        await new Promise((r) => setTimeout(r, 2000).unref());
+      }
+    }
+  })();
+}
+
+// Daily screenshot retention sweep (local copies only; S3 keeps the long-term copy)
 const sweep = () => {
   const removed = cleanupOldScreenshots(config.screenshotDir, config.screenshotRetentionDays);
   if (removed) log(`retention: removed ${removed} file(s)`);

@@ -40,15 +40,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { sourcesService, Source, typesService, SourceType, n8nFetch } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/api/agent";
+import { sourcesService, Source, typesService, SourceType, pgRequest } from "@/lib/supabase";
 import {
   PARENT_SOURCE_IDS,
   getParentSourceName,
   getParentSourceIcon,
   getParentSourceColor,
 } from "@/lib/parentSourceUtils";
+import { parseTikTokSource } from "@/lib/tiktokSource";
+import { GROUP_ACCESS_OPTIONS, getGroupAccess } from "@/lib/groupAccess";
 import { toast } from "sonner";
+
+const TIKTOK_KIND_HINT = {
+  profile: "Quét video mới của kênh",
+  hashtag: "Quét video gắn hashtag trong 7 ngày gần nhất",
+  search: "Tìm video theo từ khóa trong 7 ngày gần nhất",
+} as const;
 
 const SourceManagement = () => {
   const [sources, setSources] = useState<Source[]>([]);
@@ -60,6 +67,7 @@ const SourceManagement = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedParentId, setSelectedParentId] = useState("all");
   const [selectedTypeId, setSelectedTypeId] = useState("all");
+  const [selectedGroupAccess, setSelectedGroupAccess] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
@@ -74,6 +82,10 @@ const SourceManagement = () => {
     parent_id: "",
     type_id: "",
   });
+
+  const isTikTokParent =
+    parentSources.find((p) => p.id === formData.parent_id)?.name?.trim().toLowerCase() === "tiktok";
+  const tiktokPreview = isTikTokParent ? parseTikTokSource(formData.link) : null;
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -138,7 +150,19 @@ const SourceManagement = () => {
   };
 
   const handleSave = async () => {
-    if (!formData.name || !formData.parent_id || !formData.type_id) {
+    let { name, link, type_id } = formData;
+    if (isTikTokParent) {
+      // "@kenh", "#hashtag" or a keyword become the tiktok.com link the crawler understands.
+      const parsed = parseTikTokSource(link);
+      if (!parsed) {
+        toast.error("Nhập @tên_kênh, #hashtag, từ khóa hoặc link tiktok.com.");
+        return;
+      }
+      link = parsed.link;
+      name = name.trim() || parsed.name;
+      type_id = type_id || sourceTypes.find((t) => t.name?.toLowerCase() === parsed.typeName)?.id || "";
+    }
+    if (!name || !formData.parent_id || !type_id) {
       toast.error("Vui lòng nhập tên nguồn, chọn Nguồn cha và Loại nguồn.");
       return;
     }
@@ -147,19 +171,19 @@ const SourceManagement = () => {
     try {
       if (editingSource) {
         const { error } = await sourcesService.updateSource(editingSource.id, {
-          name: formData.name,
-          link: formData.link,
+          name,
+          link,
           parent_id: formData.parent_id,
-          type_id: formData.type_id,
+          type_id,
         });
         if (error) throw error;
         toast.success("Đã cập nhật thông tin nguồn.");
       } else {
         const { error } = await sourcesService.addSource({
-          name: formData.name,
-          link: formData.link,
+          name,
+          link,
           parent_id: formData.parent_id,
-          type_id: formData.type_id,
+          type_id,
         });
         if (error) throw error;
         toast.success("Đã thêm nguồn giám sát mới.");
@@ -206,20 +230,12 @@ const SourceManagement = () => {
 
     setIsAddingArticle(true);
     try {
-      const response = await n8nFetch(
-        `${getN8nWebhookBaseSync()}add-link-to-pending-queue`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: manualArticleUrl }),
-        }
-      );
+      await pgRequest("/api/news-queue", {
+        method: "POST",
+        body: JSON.stringify({ url: manualArticleUrl }),
+      });
 
-      if (!response.ok) {
-        throw new Error("API request failed");
-      }
-
-      toast.success("Đã nạp bài viết vào hàng đợi thu thập n8n.");
+      toast.success("Đã nạp vào hàng đợi, bài sẽ xuất hiện trong danh sách sau khoảng 1 phút.");
       setManualArticleUrl("");
     } catch (error) {
       console.error("Lỗi khi thêm bài viết vào hàng đợi:", error);
@@ -232,12 +248,14 @@ const SourceManagement = () => {
   const hasActiveFilters =
     searchTerm.trim() !== "" ||
     selectedParentId !== "all" ||
-    selectedTypeId !== "all";
+    selectedTypeId !== "all" ||
+    selectedGroupAccess !== "all";
 
   const handleResetFilters = () => {
     setSearchTerm("");
     setSelectedParentId("all");
     setSelectedTypeId("all");
+    setSelectedGroupAccess("all");
     setCurrentPage(1);
   };
 
@@ -255,9 +273,12 @@ const SourceManagement = () => {
       const matchesType =
         selectedTypeId === "all" || source.type_id === selectedTypeId;
 
-      return matchesSearch && matchesParent && matchesType;
+      const matchesGroupAccess =
+        selectedGroupAccess === "all" || getGroupAccess(source)?.key === selectedGroupAccess;
+
+      return matchesSearch && matchesParent && matchesType && matchesGroupAccess;
     });
-  }, [sources, searchTerm, selectedParentId, selectedTypeId]);
+  }, [sources, searchTerm, selectedParentId, selectedTypeId, selectedGroupAccess]);
 
   const totalPages = Math.max(
     1,
@@ -411,6 +432,28 @@ const SourceManagement = () => {
                   </Select>
                 </div>
 
+                <div className="w-full sm:w-44">
+                  <Select
+                    value={selectedGroupAccess}
+                    onValueChange={(value) => {
+                      setSelectedGroupAccess(value);
+                      setCurrentPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="w-full h-9 bg-background text-xs">
+                      <SelectValue placeholder="Loại nhóm FB" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tất cả loại nhóm</SelectItem>
+                      {GROUP_ACCESS_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 {hasActiveFilters && (
                   <Button
                     variant="ghost"
@@ -491,20 +534,21 @@ const SourceManagement = () => {
                   <TableHead className="text-xs">Liên kết (URL)</TableHead>
                   <TableHead className="text-xs">Nền tảng</TableHead>
                   <TableHead className="text-xs">Phân loại</TableHead>
+                  <TableHead className="text-xs">Loại nhóm</TableHead>
                   <TableHead className="text-right text-xs">Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading && sources.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-12 text-xs text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-12 text-xs text-muted-foreground">
                       <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-primary" />
                       Đang tải danh mục nguồn...
                     </TableCell>
                   </TableRow>
                 ) : filteredSources.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                       <div className="flex flex-col items-center justify-center space-y-2">
                         <Filter className="h-6 w-6 opacity-40" strokeWidth={1.75} />
                         <p className="text-xs font-semibold text-foreground">
@@ -572,6 +616,21 @@ const SourceManagement = () => {
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-primary/10 text-primary border border-primary/20">
                             {source.type?.name || "Chưa phân loại"}
                           </span>
+                        </TableCell>
+                        <TableCell>
+                          {(() => {
+                            const access = getGroupAccess(source);
+                            return access ? (
+                              <span
+                                title={access.hint}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border whitespace-nowrap ${access.className}`}
+                              >
+                                {access.label}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            );
+                          })()}
                         </TableCell>
                         <TableCell className="text-right space-x-1">
                           <Button
@@ -676,7 +735,7 @@ const SourceManagement = () => {
                   Nạp đường dẫn bài viết lẻ vào luồng xử lý
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                  Gửi trực tiếp URL bài viết Facebook, Báo chí hoặc TikTok tới hàng đợi thu thập để n8n bóc tách nội dung, phân tích sắc thái và chụp bằng chứng số.
+                  Gửi URL bài báo điện tử vào hàng đợi: dịch vụ AI đọc nội dung, đánh giá sắc thái, tóm tắt và chụp bằng chứng số rồi lưu vào danh sách bài viết (theo dõi tiến độ ở mục Điều hành workflow). Bài Facebook/TikTok cần đăng nhập mới xem được nên hãy thêm trang/kênh vào nguồn theo dõi.
                 </p>
               </div>
             </div>
@@ -740,13 +799,22 @@ const SourceManagement = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Liên kết (URL)</label>
+              <label className="text-xs font-semibold text-foreground">
+                {isTikTokParent ? "Kênh, hashtag hoặc từ khóa" : "Liên kết (URL)"}
+              </label>
               <Input
-                placeholder="https://..."
+                placeholder={isTikTokParent ? "@ten_kenh, #hungyen hoặc công an hưng yên" : "https://..."}
                 value={formData.link}
                 onChange={(e) => setFormData({ ...formData, link: e.target.value })}
                 className="bg-background font-mono text-xs"
               />
+              {isTikTokParent && (
+                <p className="text-[11px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                  {tiktokPreview
+                    ? `${TIKTOK_KIND_HINT[tiktokPreview.kind]}: ${tiktokPreview.link}`
+                    : "Gõ @tên_kênh để theo dõi một kênh, #hashtag để quét theo hashtag, hoặc nhập từ khóa bất kỳ để tìm kiếm."}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">Phân loại nguồn</label>

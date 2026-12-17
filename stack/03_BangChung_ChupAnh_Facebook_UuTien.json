@@ -24,7 +24,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT\n  n.id,\n  n.link,\n  n.channel,\n  COALESCE(s.name, 'facebook') AS source_name,\n  COALESCE(st.name, '') AS sentiment_name\nFROM news n\nLEFT JOIN sources s ON s.id = n.source_id\nLEFT JOIN sentiments st ON st.id = n.sentiment_id\nWHERE n.deleted_at IS NULL\n  AND (n.screenshot IS NULL OR n.screenshot = '')\n  AND n.link ILIKE '%facebook.com%'\n  AND n.publish_date >= NOW() - INTERVAL '48 hours'\n  AND (n.channel = 'PhanDong' OR st.name IN ('Tiêu cực', 'Trung lập'))\nORDER BY\n  CASE\n    WHEN n.channel = 'PhanDong' THEN 1\n    WHEN st.name = 'Tiêu cực' THEN 2\n    ELSE 3\n  END ASC,\n  n.publish_date DESC\nLIMIT 12",
+        "query": "WITH cfg AS (\n  SELECT\n    LOWER(COALESCE((SELECT setting_value FROM settings WHERE key_name = 'fb_crawl_mode'), 'anonymous')) AS crawl_mode,\n    COALESCE(NULLIF((SELECT setting_value FROM settings WHERE key_name = 'fb_crawl_profile'), ''), 'fb-hungyen-main') AS real_profile,\n    LOWER(COALESCE((SELECT setting_value FROM settings WHERE key_name = 'fb_fallback_anonymous'), 'true')) = 'true' AS fallback_anonymous\n),\neff AS (\n  SELECT\n    CASE WHEN crawl_mode = 'real' THEN real_profile ELSE 'fb-public-anon' END AS crawl_profile,\n    (crawl_mode <> 'real') AS allow_anonymous,\n    fallback_anonymous\n  FROM cfg\n)\nSELECT\n  n.id,\n  n.link,\n  n.channel,\n  COALESCE(s.name, 'facebook') AS source_name,\n  COALESCE(st.name, '') AS sentiment_name,\n  eff.crawl_profile,\n  eff.allow_anonymous,\n  eff.fallback_anonymous\nFROM news n\nCROSS JOIN eff\nLEFT JOIN sources s ON s.id = n.source_id\nLEFT JOIN sentiments st ON st.id = n.sentiment_id\nWHERE n.deleted_at IS NULL\n  AND (n.screenshot IS NULL OR n.screenshot = '')\n  AND n.link ILIKE '%facebook.com%'\n  AND n.publish_date >= NOW() - INTERVAL '48 hours'\n  AND (n.channel = 'PhanDong' OR st.name IN ('Tiêu cực', 'Trung lập'))\nORDER BY\n  CASE\n    WHEN n.channel = 'PhanDong' THEN 1\n    WHEN st.name = 'Tiêu cực' THEN 2\n    ELSE 3\n  END ASC,\n  n.publish_date DESC\nLIMIT 12",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",
@@ -78,11 +78,15 @@
             },
             {
               "name": "profile_id",
-              "value": "={{ $env.FB_CRAWL_PROFILE || 'fb-public-anon' }}"
+              "value": "={{ $json.crawl_profile || $env.FB_CRAWL_PROFILE || 'fb-public-anon' }}"
             },
             {
               "name": "allow_anonymous",
-              "value": "={{ String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true' }}"
+              "value": "={{ $json.allow_anonymous ?? (String($env.FB_ALLOW_ANONYMOUS || 'true').toLowerCase() === 'true') }}"
+            },
+            {
+              "name": "fallback_anonymous",
+              "value": "={{ $json.fallback_anonymous ?? true }}"
             },
             {
               "name": "source",

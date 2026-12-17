@@ -24,7 +24,20 @@ function createDefaultConfig(baseDir) {
     captureRetries: 1,
     captureJitterMinSeconds: 4,
     captureJitterMaxSeconds: 10,
+    // Pause between two Facebook feed reads on the same profile (fb_get_posts); the n8n Wait node does not delay here.
+    fbFeedJitterMinSeconds: 20,
+    fbFeedJitterMaxSeconds: 55,
     maxConcurrentBrowsers: 1,
+    // S3/MinIO copy of every screenshot (disabled while endpoint or keys are empty)
+    s3Endpoint: '',
+    s3AccessKey: '',
+    s3SecretKey: '',
+    s3Bucket: 'cahy-screenshots',
+    s3Region: 'us-east-1',
+    openaiBaseUrl: 'https://api.openai.com/v1',
+    openaiApiKey: '',
+    openaiModel: 'gpt-4o-mini',
+    llmDisableThinking: '',
   };
 }
 
@@ -39,6 +52,15 @@ function applyEnvOverrides(cfg, env = process.env) {
     DEFAULT_PROFILE: 'defaultProfile',
     N8N_URL: 'n8nUrl',
     N8N_API_KEY: 'n8nApiKey',
+    S3_ENDPOINT: 's3Endpoint',
+    S3_ACCESS_KEY: 's3AccessKey',
+    S3_SECRET_KEY: 's3SecretKey',
+    S3_BUCKET: 's3Bucket',
+    S3_REGION: 's3Region',
+    OPENAI_BASE_URL: 'openaiBaseUrl',
+    OPENAI_API_KEY: 'openaiApiKey',
+    OPENAI_MODEL: 'openaiModel',
+    LLM_DISABLE_THINKING: 'llmDisableThinking',
   };
   const numMap = {
     FOXPROFILE_PORT: 'foxprofilePort',
@@ -48,6 +70,8 @@ function applyEnvOverrides(cfg, env = process.env) {
     CAPTURE_RETRIES: 'captureRetries',
     CAPTURE_JITTER_MIN_SECONDS: 'captureJitterMinSeconds',
     CAPTURE_JITTER_MAX_SECONDS: 'captureJitterMaxSeconds',
+    FB_FEED_JITTER_MIN_SECONDS: 'fbFeedJitterMinSeconds',
+    FB_FEED_JITTER_MAX_SECONDS: 'fbFeedJitterMaxSeconds',
     MAX_CONCURRENT_BROWSERS: 'maxConcurrentBrowsers',
   };
 

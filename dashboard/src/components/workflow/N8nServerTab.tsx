@@ -11,7 +11,6 @@ import {
   N8nExecutionSummary,
   N8nWorkflowSummary,
   callN8nPublicApiViaAgent,
-  getN8nWebhookBaseSync,
 } from "@/lib/api/agent";
 
 interface N8nServerTabProps {
@@ -31,7 +30,6 @@ const N8nServerTab: React.FC<N8nServerTabProps> = ({
   scheduleSettings,
   onScheduleSettingsChange,
 }) => {
-  const [webhookBaseInput, setWebhookBaseInput] = useState<string>(() => getN8nWebhookBaseSync());
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
 
   const [n8nApiKeyInput, setN8nApiKeyInput] = useState("");
@@ -82,20 +80,13 @@ const N8nServerTab: React.FC<N8nServerTabProps> = ({
   const handleSaveSchedule = async () => {
     setIsSavingSchedule(true);
     try {
-      const trimmed = webhookBaseInput.trim();
-      if (trimmed.startsWith("http") || trimmed.startsWith("/")) {
-        const normalized = trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
-        localStorage.setItem("cahy_n8n_webhook_base", normalized);
-        setWebhookBaseInput(normalized);
-      }
-
       await Promise.all([
         settingsService.updateSetting("comment_run_time", scheduleSettings.comment_run_time),
         settingsService.updateSetting("post_run_time", scheduleSettings.post_run_time),
         settingsService.updateSetting("news_scan_interval", scheduleSettings.news_scan_interval),
         settingsService.updateSetting("trend_report_time", scheduleSettings.trend_report_time),
       ]);
-      toast.success("Đã lưu cấu hình lịch chạy và endpoint n8n.");
+      toast.success("Đã lưu cấu hình lịch chạy.");
     } catch {
       toast.error("Không thể lưu thiết lập lịch chạy.");
     } finally {
@@ -187,20 +178,6 @@ const N8nServerTab: React.FC<N8nServerTabProps> = ({
                 className="h-9 text-xs bg-background/70 tabular-nums"
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-medium text-foreground">Đường dẫn Webhook n8n</label>
-            <Input
-              value={webhookBaseInput}
-              onChange={(e) => setWebhookBaseInput(e.target.value)}
-              disabled={!isAdmin}
-              placeholder="/webhook/"
-              className="h-9 font-mono text-xs bg-background/70"
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Mặc định <code className="font-mono text-foreground">/webhook/</code> (đi qua Nginx cùng domain).
-            </p>
           </div>
 
           <Button

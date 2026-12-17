@@ -1,4 +1,5 @@
 import type { ChannelType, NewsTopic } from './types'
+import { getCurrentReportingMonth, getCurrentReportingWeek } from '../reportingRanges'
 
 export const NEWS_TOPICS: NewsTopic[] = [
   {
@@ -113,11 +114,9 @@ export const getStartDate = (timeRange: 'day' | 'week' | 'month' | 'year' | 'all
     case 'day':
       break
     case 'week':
-      d.setDate(d.getDate() - 6)
-      break
+      return getCurrentReportingWeek().start
     case 'month':
-      d.setDate(d.getDate() - 29)
-      break
+      return getCurrentReportingMonth().start
     case 'year':
       d.setDate(d.getDate() - 364)
       break

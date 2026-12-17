@@ -1,7 +1,32 @@
 // Admin Control API routes (/api/agent/*), proxied via Nginx for authenticated admins.
 const path = require('path');
-const { handle, exportFbCookie, getStats, unblockProfile, getBlockedProfiles } = require('../../capture');
+const {
+  handle,
+  exportFbCookie,
+  getStats,
+  unblockProfile,
+  getBlockedProfiles,
+  holdProfile,
+  releaseProfile,
+  getHeldProfiles,
+} = require('../../capture');
 const { parseBody, foxHeaders, fetchFoxStatus } = require('../http-utils');
+const { storeScreenshot } = require('../../storage/screenshots');
+
+// Internal "run now" webhooks added to the crawl workflows (stack/02, 04, 09). Workflow 02 covers both
+// Facebook groups (ANTT and Phản động) in one rotation, so both targets start it.
+const RUN = {
+  facebook: { name: '02 Facebook', path: 'cahy-run-facebook' },
+  news: { name: '04 Báo chí', path: 'cahy-run-news' },
+  tiktok: { name: '09 TikTok', path: 'cahy-run-tiktok' },
+};
+const COLLECTION_TARGETS = {
+  all: [RUN.news, RUN.facebook, RUN.tiktok],
+  news: [RUN.news],
+  facebook: [RUN.facebook],
+  phandong: [RUN.facebook],
+  tiktok: [RUN.tiktok],
+};
 
 async function handleAdminRoutes(ctx) {
   const { req, url, pathname, cfg, api, crop, writeLog, appMeta, send } = ctx;
@@ -34,6 +59,7 @@ async function handleAdminRoutes(ctx) {
       profiles: fox.profiles,
       captureStats: getStats(),
       fbBlockedProfiles: getBlockedProfiles(),
+      manuallyHeldProfiles: getHeldProfiles(),
     });
     return true;
   }
@@ -91,6 +117,9 @@ async function handleAdminRoutes(ctx) {
         signal: AbortSignal.timeout(30000),
       });
       const data = await foxRes.json().catch(() => ({}));
+      // A browser opened by hand is not tracked by the agent jobs: keep jobs off it until it is stopped
+      if (action === 'launch' && (foxRes.ok || foxRes.status === 409)) holdProfile(name);
+      if (action === 'stop') releaseProfile(name);
       writeLog(`profile ${action} ${name} -> ${foxRes.status}`);
       send(foxRes.status, data);
     } catch (err) {
@@ -126,6 +155,7 @@ async function handleAdminRoutes(ctx) {
           send(launch.status, { ok: false, error: `launch ${launch.status} ${launch.json.detail || ''}`.trim() });
           return true;
         }
+        holdProfile(profileId); // jobs must not stop this browser while the admin signs in via noVNC
         let nav;
         for (let tries = 60; tries > 0; tries--) {
           nav = await fox('POST', '/page/navigate', { url: 'https://www.facebook.com/', wait_until: 'domcontentloaded' });
@@ -141,6 +171,7 @@ async function handleAdminRoutes(ctx) {
         return true;
       }
 
+      releaseProfile(profileId);
       await fox('POST', '/stop');
       await new Promise((r) => setTimeout(r, 1500));
       const result = await exportFbCookie({ profile_id: profileId }, {
@@ -280,15 +311,59 @@ async function handleAdminRoutes(ctx) {
       });
       const savedPath = out[0].outputFilePath[0];
       const rel = path.relative(path.resolve(cfg.screenshotDir), path.resolve(savedPath)).replace(/\\/g, '/');
+      const stored = await storeScreenshot(cfg, savedPath, writeLog);
       send(200, [
         {
           outputFilePath: [savedPath],
           previewUrl: `/webhook/screenshot-file?path=${encodeURIComponent(rel)}`,
+          ...(stored ? { s3: stored } : {}),
         },
       ]);
     } catch (err) {
       send(err.status || 500, { error: err.message });
     }
+    return true;
+  }
+
+  // "Quét ngay": start crawl workflows now through their internal n8n webhooks (n8n's public API cannot
+  // execute a workflow). The webhooks check x-cahy-token against WEBHOOK_TOKEN, and nginx keeps /webhook/ closed.
+  if (pathname === '/api/agent/trigger-collection' && req.method === 'POST') {
+    const body = await parseBody(req, url).catch(() => ({}));
+    const target = String(body?.target || 'all').toLowerCase();
+    const plan = COLLECTION_TARGETS[target];
+    if (!plan) {
+      send(400, { ok: false, error: `target phải là một trong: ${Object.keys(COLLECTION_TARGETS).join(', ')}` });
+      return true;
+    }
+    const base = String(cfg.n8nUrl || '').replace(/\/+$/, '');
+    if (!base || !cfg.webhookToken) {
+      send(503, { ok: false, error: 'Chưa cấu hình N8N_URL hoặc WEBHOOK_TOKEN cho cahy_agent.' });
+      return true;
+    }
+    const results = [];
+    for (const { name, path: hook } of plan) {
+      try {
+        const r = await fetch(`${base}/webhook/${hook}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-cahy-token': cfg.webhookToken },
+          body: JSON.stringify({ target, requestedBy: req.headers['x-cahy-user'] || 'admin' }),
+          signal: AbortSignal.timeout(15000),
+        });
+        results.push({ workflow: name, ok: r.ok, status: r.status });
+      } catch (err) {
+        results.push({ workflow: name, ok: false, error: err.message });
+      }
+    }
+    const started = results.filter((r) => r.ok).map((r) => r.workflow);
+    writeLog(`trigger-collection target=${target} started=${started.join(',') || 'none'}`);
+    send(started.length ? 200 : 502, {
+      ok: started.length > 0,
+      target,
+      results,
+      message: started.length
+        ? `Đã kích hoạt quét ngay: ${started.join(', ')}. Kết quả xuất hiện sau vài phút.`
+        : 'Không kích hoạt được workflow nào (n8n không phản hồi hoặc workflow chưa bật).',
+    });
     return true;
   }
 

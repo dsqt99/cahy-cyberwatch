@@ -88,15 +88,6 @@ function agentHeaders(extra: Record<string, string> = {}): HeadersInit {
   };
 }
 
-export const getN8nWebhookBaseSync = (): string => {
-  const custom = typeof window !== 'undefined' ? localStorage.getItem('cahy_n8n_webhook_base') : null;
-  if (custom && (custom.startsWith('http') || custom.startsWith('/'))) {
-    return custom.endsWith('/') ? custom : `${custom}/`;
-  }
-  const envBase = import.meta.env.VITE_N8N_WEBHOOK_BASE || '/webhook/';
-  return envBase.endsWith('/') ? envBase : `${envBase}/`;
-};
-
 export const fetchAgentStatus = async (): Promise<AgentStatusResponse | null> => {
   try {
     const res = await fetch('/api/agent/status', {

@@ -23,6 +23,7 @@ function mockFetch({
   ],
   n8nReply = { data: [{ id: 'wf-1', name: 'FB ver2', active: true }] },
   passthroughPort = null,
+  evalResult = null,
 } = {}) {
   const calls = [];
   global.fetch = async (url, init = {}) => {
@@ -93,7 +94,7 @@ function mockFetch({
     if (p === '/page/navigate' && starting-- > 0) return reply(503, { detail: 'Browser is still starting' });
     if (p === '/page/wait' && failWait.includes(data.selector)) return reply(408, {});
     if (p === '/page/screenshot' && failFull && u.includes('full_page=true')) return reply(400, {});
-    if (p === '/page/evaluate') return reply(200, { result: rect });
+    if (p === '/page/evaluate') return reply(200, { result: evalResult ? evalResult(data.script) : rect });
     if (p === '/page/screenshot') return reply(200, { png_base64: Buffer.from('png').toString('base64') });
     return reply(200, { success: true });
   };
@@ -120,6 +121,29 @@ test('clamps to the viewport when the full page is refused', async () => {
   mockFetch({ failFull: true });
   await handle('fb', body, opts);
   assert.deepStrictEqual(crops.at(-1), { x: 20, y: 0, width: 1200, height: 2160 });
+});
+
+const article = { ok: true, x: 300, y: 200, w: 700, h: 1500, full_h: 4000, vw: 1680, vh: 900, d: 2 };
+const newsEval = (script) => (script.includes('MAX_H') ? article : script.includes('scrollTo(0, 200), scrollY') ? 200 : 3);
+
+test('news: crops the full page to the located article region', async () => {
+  const calls = mockFetch({ evalResult: newsEval });
+  await handle('news', { url: 'https://baomoi.vn/a.html', profile_id: 'n1' }, opts);
+  assert.deepStrictEqual(crops.at(-1), { x: 600, y: 400, width: 1400, height: 3000 });
+  assert.ok(!calls.includes('POST /page/wait'), 'no selector wait when the article is found');
+});
+
+test('news: page too tall for a full shot -> scrolls to the article and crops the viewport', async () => {
+  mockFetch({ evalResult: newsEval, failFull: true });
+  await handle('news', { url: 'https://baomoi.vn/b.html', profile_id: 'n2' }, opts);
+  assert.deepStrictEqual(crops.at(-1), { x: 600, y: 0, width: 1400, height: 1800 });
+});
+
+test('news: no article found -> falls back to the body selector', async () => {
+  const calls = mockFetch({ evalResult: (script) => (script.includes('MAX_H') ? { ok: false } : rect) });
+  await handle('news', { url: 'https://baomoi.vn/c.html', profile_id: 'n3' }, opts);
+  assert.ok(calls.includes('POST /page/wait'));
+  assert.deepStrictEqual(crops.at(-1), { x: 20, y: 790, width: 1200, height: 6000 });
 });
 
 test('launch failure throws and does not stop', async () => {
@@ -275,8 +299,17 @@ test('fb-login open retries navigate and finish stops then exports verified FB c
     const open = await post('/api/agent/fb-login/open');
     assert.strictEqual(open.status, 200);
     assert.strictEqual(calls.filter((c) => c === 'POST /page/navigate').length, 2);
+    // while the admin signs in, the profile is held and jobs on it are refused with 423
+    assert.ok(require('../src/capture').getHeldProfiles()['test-fb']);
+    const held = await fetch(`${base}/webhook/fb_get_posts`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: 'https://www.facebook.com/1', profile_id: 'test-fb' }),
+    });
+    assert.strictEqual(held.status, 423, await held.clone().text());
 
     const fin = await (await post('/api/agent/fb-login/finish')).json();
+    assert.strictEqual(require('../src/capture').getHeldProfiles()['test-fb'], undefined);
     assert.strictEqual(fin.ok, true);
     assert.strictEqual(fin.c_user, '1000999888');
     assert.ok(calls.indexOf('POST /stop') < calls.indexOf('GET /profiles/test-fb/cookies'));
@@ -417,5 +450,61 @@ test('maxConcurrent caps simultaneous browsers across different profiles', async
     assert.ok(peak <= 2, `peak concurrency was ${peak}, expected <= 2`);
   } finally {
     global.fetch = realFetchBackup;
+  }
+});
+
+test('trigger-collection starts the crawl workflows through their internal n8n webhooks with the token', async () => {
+  const srv = createWebhookServer({
+    getConfig: () => ({
+      foxprofilePort: 8010,
+      foxprofileToken: '',
+      webhookHost: '127.0.0.1',
+      webhookPort: 0,
+      screenshotDir: dir,
+      n8nUrl: 'http://n8n.test/',
+      webhookToken: 'tok-123',
+    }),
+    crop: (png) => png,
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const hits = [];
+  global.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith(base)) return realFetch(url, init);
+    hits.push({ url: u, token: new Headers(init.headers).get('x-cahy-token') });
+    const down = u.endsWith('cahy-run-tiktok');
+    return { ok: !down, status: down ? 404 : 200, json: async () => ({}), text: async () => '' };
+  };
+  const call = (body) =>
+    realFetch(`${base}/api/agent/trigger-collection`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-cahy-token': 'tok-123' },
+      body: JSON.stringify(body),
+    });
+  try {
+    const all = await call({ target: 'all' });
+    const allJson = await all.json();
+    assert.strictEqual(all.status, 200);
+    assert.deepStrictEqual(hits.map((h) => h.url), [
+      'http://n8n.test/webhook/cahy-run-news',
+      'http://n8n.test/webhook/cahy-run-facebook',
+      'http://n8n.test/webhook/cahy-run-tiktok',
+    ]);
+    assert.ok(hits.every((h) => h.token === 'tok-123'));
+    assert.deepStrictEqual(allJson.results.map((r) => r.ok), [true, true, false], 'a workflow that is off is reported, not hidden');
+
+    hits.length = 0;
+    const pd = await (await call({ target: 'phandong' })).json();
+    assert.deepStrictEqual(hits.map((h) => h.url), ['http://n8n.test/webhook/cahy-run-facebook']);
+    assert.strictEqual(pd.ok, true);
+
+    const bad = await call({ target: 'everything' });
+    assert.strictEqual(bad.status, 400);
+    const none = await call({ target: 'tiktok' });
+    assert.strictEqual(none.status, 502);
+  } finally {
+    global.fetch = realFetch;
+    await new Promise((resolve) => srv.close(resolve));
   }
 });

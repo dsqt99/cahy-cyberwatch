@@ -7,7 +7,6 @@ import type { AgentStatusResponse } from "@/lib/api/agent";
 interface InfrastructureHeaderProps {
   channel: ChannelType;
   isAdmin: boolean;
-  n8nOrigin: string;
   agentStatus: AgentStatusResponse | null;
   isRefreshingStatus: boolean;
   onRefresh: () => void;
@@ -15,7 +14,6 @@ interface InfrastructureHeaderProps {
 
 const InfrastructureHeader: React.FC<InfrastructureHeaderProps> = ({
   channel,
-  n8nOrigin,
   agentStatus,
   isRefreshingStatus,
   onRefresh,
@@ -31,7 +29,8 @@ const InfrastructureHeader: React.FC<InfrastructureHeaderProps> = ({
       online: true,
       badge: hasApiKey ? "Đã kết nối API" : "Chưa có API Key",
       badgeWarn: !hasApiKey,
-      value: n8nOrigin.replace(/^https?:\/\//, ""),
+      // Internal address the agent uses (n8n is not exposed through the dashboard)
+      value: (agentStatus?.services.n8n.url || "n8n:5678").replace(/^https?:\/\//, ""),
     },
     {
       label: "FoxProfile",

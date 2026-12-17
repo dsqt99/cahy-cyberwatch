@@ -1,4 +1,3 @@
-import { getN8nWebhookBaseSync } from './agent'
 import {
   POSTGRES_API_URL,
   SESSION_STORAGE_KEY,
@@ -50,8 +49,7 @@ export const getCurrentAuthSession = (): AuthSessionInfo | null => {
   if (custom) return custom
   if (sessionStorage.getItem('isAuthenticated') === 'true') {
     const role = (sessionStorage.getItem('userRole') as UserRole) || 'guest'
-    const rawProvider = sessionStorage.getItem('authProvider')
-    const provider: AuthProviderType = rawProvider === 'n8n' ? 'n8n' : 'postgresql'
+    const provider: AuthProviderType = 'postgresql'
     return {
       authenticated: true,
       userId: '',
@@ -99,50 +97,7 @@ export const signInWithCredentials = async (
     return { ok: false, error: 'Vui lòng nhập đầy đủ Email và Mật khẩu.' }
   }
 
-  const n8nBase = getN8nWebhookBaseSync()
-
-  // 1. Try n8n Auth Workflow first
-  try {
-    const n8nRes = await fetch(`${n8nBase}auth-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email,
-        password,
-        client: 'cahy-cyberwatch-web',
-      }),
-      signal: AbortSignal.timeout(8000),
-    })
-
-    if (n8nRes.status !== 404 && n8nRes.status < 500) {
-      const payload = (await n8nRes.json().catch(() => ({}))) as AuthResponsePayload
-      if (n8nRes.ok && payload.ok && payload.user) {
-        const info: AuthSessionInfo = {
-          authenticated: true,
-          userId: String(payload.user.id || email),
-          email: String(payload.user.email || email),
-          fullName: String(payload.user.full_name || email),
-          role: payload.user.role === 'admin' ? 'admin' : 'guest',
-          provider: 'n8n',
-          accessToken: payload.access_token,
-          expiresAt: Date.now() + SESSION_TTL_MS,
-        }
-        writeSessionStorage(info)
-        return { ok: true, session: info }
-      }
-
-      if (n8nRes.status === 401 || n8nRes.status === 403 || payload.ok === false) {
-        return {
-          ok: false,
-          error: payload.error || 'Tài khoản hoặc mật khẩu không chính xác.',
-        }
-      }
-    }
-  } catch {
-    // Fall back to PostgreSQL Auth API
-  }
-
-  // 2. Authenticate directly against PostgreSQL Auth API
+  // Authenticate against the PostgreSQL Auth API (postgres-api issues the bearer token)
   try {
     const pgRes = await fetch(`${POSTGRES_API_URL}/api/auth/login`, {
       method: 'POST',

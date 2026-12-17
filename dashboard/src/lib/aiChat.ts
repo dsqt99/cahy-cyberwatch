@@ -1,5 +1,4 @@
-import { n8nFetch } from './supabase'
-import { getN8nWebhookBaseSync } from './api/agent'
+import { aiFetch, aiRequest } from './supabase'
 
 // ─── Types ──────────────────────────────────────────────────────────────
 
@@ -37,16 +36,27 @@ export function resetSessionId() {
   return currentSessionId
 }
 
-// ─── Main Chat Function ─────────────────────────────────────────────────
+// ─── Chat history (cahy_ai, per logged-in user) ─────────────────────────
 
-function resolveChatWebhookUrl(): string {
-  if (import.meta.env.VITE_N8N_WEBHOOK_URL) {
-    return import.meta.env.VITE_N8N_WEBHOOK_URL
-  }
-  const base = getN8nWebhookBaseSync()
-  const normalizedBase = base.endsWith('/') ? base : `${base}/`
-  return `${normalizedBase}chat/competitions`
+/** Row shape returned by /api/ai/chat/sessions and /api/ai/chat/sessions/:id. */
+export interface ChatHistoryRow {
+  id: number
+  session_id: string
+  created_at: string | null
+  message: { role: 'user' | 'assistant'; type: 'human' | 'ai'; content: string }
 }
+
+export async function fetchChatSessions(): Promise<ChatHistoryRow[]> {
+  const res = await aiRequest<{ data?: ChatHistoryRow[] }>('/chat/sessions')
+  return res.data || []
+}
+
+export async function fetchChatMessages(sessionId: string): Promise<ChatHistoryRow[]> {
+  const res = await aiRequest<{ messages?: ChatHistoryRow[] }>(`/chat/sessions/${encodeURIComponent(sessionId)}`)
+  return res.messages || []
+}
+
+// ─── Main Chat Function ─────────────────────────────────────────────────
 
 export async function sendChatMessage(
   userMessages: ChatMessage[],
@@ -63,7 +73,8 @@ export async function sendChatMessage(
     const currentChannel = localStorage.getItem('current_channel') || 'ANTT'
     const sourceValue = (currentChannel === 'Phản Động' || currentChannel === 'Phản động') ? 'PhanDong' : 'ANTT'
 
-    const response = await n8nFetch(resolveChatWebhookUrl(), {
+    // LangGraph analyst agent (cahy_ai): NDJSON stream, "Calling <tool>" lines become status updates
+    const response = await aiFetch('/chat', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -76,7 +87,8 @@ export async function sendChatMessage(
     })
 
     if (!response.ok) {
-      throw new Error(`API Error: ${response.status} ${response.statusText}`)
+      const payload = (await response.json().catch(() => ({}))) as { error?: string }
+      throw new Error(payload.error || `API Error: ${response.status} ${response.statusText}`)
     }
 
     if (!response.body) {
@@ -110,7 +122,7 @@ export async function sendChatMessage(
             if (parsed.type === 'item' && parsed.content) {
               const contentStr = String(parsed.content)
 
-              // Kiểm tra xem chunk có phải là log tool call của n8n / LangChain không
+              // Kiểm tra xem chunk có phải là log tool call của agent (LangGraph) không
               const trimmedContent = contentStr.trim()
               if (/^Calling\s+[a-zA-Z0-9_-]+/i.test(trimmedContent) || trimmedContent.startsWith('Calling ')) {
                 const toolMatch = trimmedContent.match(/^Calling\s+([a-zA-Z0-9_-]+)/i)

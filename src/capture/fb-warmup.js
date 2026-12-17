@@ -1,8 +1,9 @@
 // Human-like Facebook session warm-up over FoxProfile/Camoufox.
 // Opens https://www.facebook.com/ using an already-authenticated profile, verifies the session
 // is not on a login/checkpoint wall, performs randomized News Feed scrolls with reading pauses,
-// optionally expands "See more", and closes cleanly. Read-only: never Likes or reacts
-// (engagement raises checkpoint risk and could react to monitored hostile content).
+// optionally expands "See more", then reads a few monitored pages/groups (visit_urls) so the
+// account's history matches what it will later crawl, and closes cleanly. Read-only: never Likes,
+// reacts, joins or follows (engagement raises checkpoint risk and could react to hostile content).
 const { recordJobStart, recordJobEnd } = require('./telemetry');
 const {
   sleep,
@@ -10,6 +11,7 @@ const {
   enqueue,
   sessions,
   keepSessionWarm,
+  launchBrowser,
   acquire,
   release,
   markJobFinished,
@@ -31,14 +33,40 @@ function randInt(min, max) {
   return lo + Math.floor(Math.random() * (hi - lo + 1));
 }
 
+const MAX_VISITS = 3;
+const FB_HOST_RE = /^(www\.|m\.|web\.)?facebook\.com$/i;
+
+// Only https Facebook page/group URLs, de-duplicated, at most MAX_VISITS.
+function normalizeVisitUrls(raw) {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' && raw ? [raw] : [];
+  const out = [];
+  for (const item of list) {
+    let u;
+    try {
+      u = new URL(String(item).trim());
+    } catch {
+      continue;
+    }
+    if (u.protocol !== 'https:' || !FB_HOST_RE.test(u.hostname) || u.pathname.length < 2) continue;
+    u.hostname = 'www.facebook.com';
+    u.hash = '';
+    const href = u.toString();
+    if (!out.includes(href)) out.push(href);
+    if (out.length >= MAX_VISITS) break;
+  }
+  return out;
+}
+
 function normalizeWarmupOptions(body = {}) {
   const scrollSteps =
-    body.scroll_steps != null ? clampInt(body.scroll_steps, 2, 15, 6) : randInt(5, 8);
+    body.scroll_steps != null ? clampInt(body.scroll_steps, 2, 30, 6) : randInt(5, 8);
   const maxSeeMore =
     body.max_see_more != null ? clampInt(body.max_see_more, 0, 4, 2) : randInt(1, 2);
   const minPauseMs = clampInt(body.min_pause_ms, 50, 30000, 3000);
   const maxPauseMs = clampInt(body.max_pause_ms, minPauseMs, 45000, Math.max(minPauseMs, 7500));
-  return { scrollSteps, maxSeeMore, minPauseMs, maxPauseMs };
+  const visitUrls = normalizeVisitUrls(body.visit_urls);
+  const visitScrolls = body.visit_scrolls != null ? clampInt(body.visit_scrolls, 1, 10, 4) : randInt(3, 6);
+  return { scrollSteps, maxSeeMore, minPauseMs, maxPauseMs, visitUrls, visitScrolls };
 }
 
 async function runWarmupInBrowser({
@@ -49,6 +77,8 @@ async function runWarmupInBrowser({
   maxSeeMore,
   minPauseMs,
   maxPauseMs,
+  visitUrls = [],
+  visitScrolls = 4,
   keepAliveMs = 0,
 }) {
   const warm = sessions.get(profileId);
@@ -77,19 +107,30 @@ async function runWarmupInBrowser({
     checkAuthProbe(profileId, (await call('POST', '/page/evaluate', { script: AUTH_PROBE_SCRIPT }).catch(() => ({}))).result) ||
     'https://www.facebook.com/';
 
-  try {
-    if (!warm) await call('POST', '/launch');
-    launched = true;
-
+  const navigate = async (target) => {
     for (let tries = 60; ; tries--) {
       try {
-        await call('POST', '/page/navigate', { url: 'https://www.facebook.com/', wait_until: 'domcontentloaded' });
-        break;
+        await call('POST', '/page/navigate', { url: target, wait_until: 'domcontentloaded' });
+        return;
       } catch (e) {
         if (e.status !== 503 || tries <= 1) throw e;
         await sleep(1000);
       }
     }
+  };
+  const scrollOnce = async () => {
+    const delta = randInt(420, 920);
+    await call('POST', '/page/evaluate', {
+      script: `(() => { window.scrollBy({ top: ${delta}, left: 0, behavior: 'smooth' }); return window.scrollY; })()`,
+    });
+    await sleep(randInt(minPauseMs, maxPauseMs)); // reading pause
+  };
+
+  try {
+    if (!warm) await launchBrowser(call, profileId);
+    launched = true;
+
+    await navigate('https://www.facebook.com/');
 
     // Initial settle pause so feed renders naturally
     await sleep(randInt(minPauseMs, Math.min(maxPauseMs, minPauseMs + 2500)));
@@ -99,14 +140,8 @@ async function runWarmupInBrowser({
     let seeMoreClicks = 0;
 
     for (let i = 0; i < scrollSteps; i++) {
-      const delta = randInt(420, 920);
-      await call('POST', '/page/evaluate', {
-        script: `(() => { window.scrollBy({ top: ${delta}, left: 0, behavior: 'smooth' }); return window.scrollY; })()`,
-      });
+      await scrollOnce();
       scrolls++;
-
-      // Reading pause
-      await sleep(randInt(minPauseMs, maxPauseMs));
 
       // Occasionally expand a visible "See more" / "Xem thêm" button inside a feed article
       if (seeMoreClicks < maxSeeMore && Math.random() < 0.45) {
@@ -134,6 +169,24 @@ async function runWarmupInBrowser({
       }
     }
 
+    // Read a few monitored pages/groups like a follower would. A login/checkpoint wall still aborts
+    // the whole run (and trips the breaker); any other failure only skips that page.
+    const pagesVisited = [];
+    for (const target of visitUrls) {
+      await sleep(randInt(minPauseMs, maxPauseMs));
+      try {
+        await navigate(target);
+        await sleep(randInt(minPauseMs, Math.min(maxPauseMs, minPauseMs + 2500)));
+        await assertAuthenticated();
+        let n = 0;
+        for (; n < visitScrolls; n++) await scrollOnce();
+        pagesVisited.push({ url: target, scrolls: n });
+      } catch (e) {
+        if (e.status === 401) throw e;
+        pagesVisited.push({ url: target, scrolls: 0, error: String(e.message || e).slice(0, 160) });
+      }
+    }
+
     const finalUrl = await assertAuthenticated();
     ok = true;
     return {
@@ -141,6 +194,7 @@ async function runWarmupInBrowser({
       actions: {
         scrolls,
         see_more_clicks: seeMoreClicks,
+        pages_visited: pagesVisited,
       },
     };
   } finally {
@@ -226,4 +280,5 @@ async function runFbWarmup(
 module.exports = {
   runFbWarmup,
   normalizeWarmupOptions,
+  normalizeVisitUrls,
 };

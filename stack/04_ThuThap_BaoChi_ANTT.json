@@ -219,8 +219,7 @@
         1632
       ],
       "parameters": {
-        "language": "python",
-        "pythonCode": "from dateutil import parser\nfrom datetime import datetime\n\ndata = []\nroot_url = _('URL Tracking').first().json.link\nkeywords = ['thaibinh', 'thai binh', 'thái bình', 'hưng yên', 'hung yen', 'hungyen']\nrow_now = datetime.now().strftime(\"%Y-%m-%d\")\n\nif 'sitemap' in root_url:\n  items = _input.first().json.urlset.url\n  for item in items:\n    title, description = '', ''\n    url = item.loc\n    try:\n      date = item.lastmod\n    except:\n      date = item['news:news']['news:publication_date']\n    if parser.parse(date).strftime(\"%Y-%m-%d\") != row_now or url.count('/') == 2:\n      continue\n    relevance = False\n    if 'news:news' in item:\n      title = item['news:news']['news:title']\n      description = item['news:news']['news:keywords']\n      for keyword in keywords:\n        if keyword in title.lower() and keyword in description.lower():\n          relevance = True\n    else:\n      relevance = True\n          \n    data.append({\n      'title': title,\n      'description': description,\n      'url': url,\n      'date': date,\n      'relevance': relevance,\n      'source_id': _('URL Tracking').first().json.id\n    })\n    \nelse:\n  items = _input.first().json.rss.channel.item\n  for item in items:\n    title = item.title\n    description = item.description\n    url = item.link\n    if url in _('Code2').first().json.urls:\n      continue\n    date = item.pubDate\n    if parser.parse(date).strftime(\"%Y-%m-%d\") != row_now or url.count('/') == 2:\n      continue\n    relevance = False\n    for keyword in keywords:\n      if keyword in title.lower() or keyword in description.lower():\n        relevance = True\n    data.append({\n      'title': title,\n      'description': description,\n      'url': url,\n      'date': date,\n      'relevance': relevance,\n      'source_id': _('URL Tracking').first().json.id\n    })\n\nreturn data"
+        "jsCode": "// Ngày (YYYY-MM-DD) theo đúng múi giờ ghi trong chuỗi, giống dateutil.parser.parse(...).strftime\nconst MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };\nconst pad = (n) => String(n).padStart(2, '0');\nfunction dayOf(s) {\n  s = String(s || '').trim();\n  let m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return m[1] + '-' + m[2] + '-' + m[3];\n  m = s.match(/(\\d{1,2})\\s+([A-Za-z]{3})[a-z]*\\s+(\\d{4})/);\n  if (m && MONTHS[m[2].toLowerCase()]) return m[3] + '-' + pad(MONTHS[m[2].toLowerCase()]) + '-' + pad(m[1]);\n  const d = new Date(s);\n  return isNaN(d) ? '' : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());\n}\nconst toArr = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);\nconst text = (x) => (x && typeof x === 'object' ? (x._ ?? '') : (x ?? ''));\nconst slashes = (u) => (String(u).match(/\\//g) || []).length;\nconst keywords = ['thaibinh', 'thai binh', 'thái bình', 'hưng yên', 'hung yen', 'hungyen'];\nconst data = [];\nconst root_url = $('URL Tracking').first().json.link;\nconst source_id = $('URL Tracking').first().json.id;\n// Ngày hôm nay theo giờ Việt Nam (UTC+7)\nconst row_now = dayOf(new Date(Date.now() + 7 * 3600e3).toISOString());\n\nif (root_url.includes('sitemap')) {\n  for (const item of toArr($input.first().json.urlset?.url)) {\n    let title = '', description = '';\n    const url = item.loc;\n    const date = item.lastmod ?? item['news:news']?.['news:publication_date'];\n    if (!date || dayOf(date) !== row_now || slashes(url) === 2) continue;\n    let relevance = false;\n    if ('news:news' in item) {\n      title = String(text(item['news:news']['news:title']));\n      description = String(text(item['news:news']['news:keywords']));\n      for (const k of keywords) {\n        if (title.toLowerCase().includes(k) && description.toLowerCase().includes(k)) relevance = true;\n      }\n    } else {\n      relevance = true;\n    }\n    data.push({ json: { title, description, url, date, relevance, source_id } });\n  }\n} else {\n  const known = $('Code2').first().json.urls || [];\n  for (const item of toArr($input.first().json.rss?.channel?.item)) {\n    const title = String(text(item.title));\n    const description = String(text(item.description));\n    const url = item.link;\n    if (known.includes(url)) continue;\n    const date = item.pubDate;\n    if (!date || dayOf(date) !== row_now || slashes(url) === 2) continue;\n    let relevance = false;\n    for (const k of keywords) {\n      if (title.toLowerCase().includes(k) || description.toLowerCase().includes(k)) relevance = true;\n    }\n    data.push({ json: { title, description, url, date, relevance, source_id } });\n  }\n}\n\nreturn data;"
       }
     },
     {
@@ -235,8 +234,7 @@
         1840
       ],
       "parameters": {
-        "language": "python",
-        "pythonCode": "from dateutil import parser\nfrom datetime import datetime\n\ndata = []\nroot_url = _('URL Tracking').first().json.link\nkeywords = ['thaibinh', 'thai binh', 'thái bình', 'hưng yên', 'hung yen', 'hungyen']\nrow_now = datetime.now().strftime(\"%Y-%m-%d\")\n\nif 'sitemap' in root_url:\n  items = _input.first().json.urlset.url\n  for item in items:\n    title, description = '', ''\n    url = item.loc\n    try:\n      date = item.lastmod\n    except:\n      date = item['news:news']['news:publication_date']\n    if parser.parse(date).strftime(\"%Y-%m-%d\") != row_now or url.count('/') == 2:\n      continue\n    relevance = False\n    if 'news:news' in item:\n      title = item['news:news']['news:title']\n      description = item['news:news']['news:keywords']\n      for keyword in keywords:\n        if keyword in title.lower() and keyword in description.lower():\n          relevance = True\n    else:\n      relevance = True\n          \n    data.append({\n      'title': title,\n      'description': description,\n      'url': url,\n      'date': date,\n      'relevance': relevance,\n      'source_id': _('URL Tracking').first().json.id\n    })\n    \nelse:\n  items = _input.first().json.rss.channel.item\n  for item in items:\n    title = item.title\n    description = item.description\n    url = item.link\n    date = item.pubDate\n    if parser.parse(date).strftime(\"%Y-%m-%d\") != row_now or url.count('/') == 2:\n      continue\n    relevance = False\n    for keyword in keywords:\n      if keyword in title.lower() or keyword in description.lower():\n        relevance = True\n    data.append({\n      'title': title,\n      'description': description,\n      'url': url,\n      'date': date,\n      'relevance': relevance,\n      'source_id': _('URL Tracking').first().json.id\n    })\n\nreturn data"
+        "jsCode": "// Ngày (YYYY-MM-DD) theo đúng múi giờ ghi trong chuỗi, giống dateutil.parser.parse(...).strftime\nconst MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };\nconst pad = (n) => String(n).padStart(2, '0');\nfunction dayOf(s) {\n  s = String(s || '').trim();\n  let m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return m[1] + '-' + m[2] + '-' + m[3];\n  m = s.match(/(\\d{1,2})\\s+([A-Za-z]{3})[a-z]*\\s+(\\d{4})/);\n  if (m && MONTHS[m[2].toLowerCase()]) return m[3] + '-' + pad(MONTHS[m[2].toLowerCase()]) + '-' + pad(m[1]);\n  const d = new Date(s);\n  return isNaN(d) ? '' : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());\n}\nconst toArr = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);\nconst text = (x) => (x && typeof x === 'object' ? (x._ ?? '') : (x ?? ''));\nconst slashes = (u) => (String(u).match(/\\//g) || []).length;\nconst keywords = ['thaibinh', 'thai binh', 'thái bình', 'hưng yên', 'hung yen', 'hungyen'];\nconst data = [];\nconst root_url = $('URL Tracking').first().json.link;\nconst source_id = $('URL Tracking').first().json.id;\n// Ngày hôm nay theo giờ Việt Nam (UTC+7)\nconst row_now = dayOf(new Date(Date.now() + 7 * 3600e3).toISOString());\n\nif (root_url.includes('sitemap')) {\n  for (const item of toArr($input.first().json.urlset?.url)) {\n    let title = '', description = '';\n    const url = item.loc;\n    const date = item.lastmod ?? item['news:news']?.['news:publication_date'];\n    if (!date || dayOf(date) !== row_now || slashes(url) === 2) continue;\n    let relevance = false;\n    if ('news:news' in item) {\n      title = String(text(item['news:news']['news:title']));\n      description = String(text(item['news:news']['news:keywords']));\n      for (const k of keywords) {\n        if (title.toLowerCase().includes(k) && description.toLowerCase().includes(k)) relevance = true;\n      }\n    } else {\n      relevance = true;\n    }\n    data.push({ json: { title, description, url, date, relevance, source_id } });\n  }\n} else {\n  for (const item of toArr($input.first().json.rss?.channel?.item)) {\n    const title = String(text(item.title));\n    const description = String(text(item.description));\n    const url = item.link;\n    const date = item.pubDate;\n    if (!date || dayOf(date) !== row_now || slashes(url) === 2) continue;\n    let relevance = false;\n    for (const k of keywords) {\n      if (title.toLowerCase().includes(k) || description.toLowerCase().includes(k)) relevance = true;\n    }\n    data.push({ json: { title, description, url, date, relevance, source_id } });\n  }\n}\n\nreturn data;"
       }
     },
     {
@@ -501,7 +499,8 @@
           "id": "xtEILCTR3BpoTsWM",
           "name": "SMTP account"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "id": "27446ca6-6b8b-4675-9e14-9989de3edd94",
@@ -604,9 +603,9 @@
       "parameters": {
         "modelId": {
           "__rl": true,
-          "value": "gpt-4o-mini",
+          "value": "qwen-4-35b-a3b",
           "mode": "list",
-          "cachedResultName": "GPT-4O-MINI"
+          "cachedResultName": "qwen-4-35b-a3b"
         },
         "messages": {
           "values": [
@@ -627,7 +626,11 @@
           "id": "36lKkzixUTg7ZoLf",
           "name": "OpenAi account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
     },
     {
       "id": "1f26973d-34d2-4693-aec9-94a1158f541e",
@@ -639,8 +642,7 @@
         32
       ],
       "parameters": {
-        "language": "python",
-        "pythonCode": "import re\nimport json\n\noutput = _input.first().json.output\n\n# Bỏ hết phần trong <think>...</think>\noutput = re.sub(r\"<think>.*?</think>\", \"\", output, flags=re.DOTALL).strip()\n\n# Xoá markdown code block nếu có\nclean_output = re.sub(r\"```(?:json)?\", \"\", output).replace(\"```\", \"\").strip()\n\n# Parse thành JSON object nếu có thể\ntry:\n    response = json.loads(clean_output)\nexcept json.JSONDecodeError:\n    response = clean_output  # fallback nếu không phải JSON\n\nreturn [{\"output\": response}]"
+        "jsCode": "let output = String($input.first().json.output ?? '');\n\n// Bỏ hết phần trong <think>...</think>\noutput = output.replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\n\n// Xoá markdown code block nếu có\nconst clean_output = output.replace(/```(?:json)?/g, '').replace(/```/g, '').trim();\n\n// Parse thành JSON object nếu có thể\nlet response;\ntry {\n  response = JSON.parse(clean_output);\n} catch (e) {\n  response = clean_output; // fallback nếu không phải JSON\n}\n\nreturn [{ json: { output: response } }];"
       }
     },
     {
@@ -825,7 +827,9 @@
             }
           ]
         },
-        "options": {},
+        "options": {
+          "timeout": 180000
+        },
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -835,7 +839,42 @@
             }
           ]
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 20000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cahy-run-news",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "ce97f0a1-7f4b-4fa3-b900-3306e06ed337",
+      "name": "Chạy ngay (webhook nội bộ)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -792,
+        1724
+      ],
+      "webhookId": "2bbf22bf-c421-4edd-b62c-6357309e0eb8",
+      "notes": "Dashboard \"Quét ngay\" -> cahy_agent /api/agent/trigger-collection. Không mở ra ngoài: nginx chặn /webhook/."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Chỉ cahy_agent (có WEBHOOK_TOKEN) được kích hoạt; sai token thì dừng, không chạy gì.\nconst headers = $input.first().json.headers || {};\nconst expected = $env.WEBHOOK_TOKEN || '';\nif (!expected || headers['x-cahy-token'] !== expected) return [];\nreturn [{ json: { triggeredBy: 'dashboard', at: new Date().toISOString() } }];"
+      },
+      "id": "b40a3f48-5bd7-4fb4-aebe-cf69ddc63fd5",
+      "name": "Kiểm tra token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -572,
+        1724
+      ]
     }
   ],
   "connections": {
@@ -1166,6 +1205,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "news URL",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1239,11 +1285,35 @@
           }
         ]
       ]
+    },
+    "Chạy ngay (webhook nội bộ)": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiểm tra token": {
+      "main": [
+        [
+          {
+            "node": "Get many rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "nodeGroups": [],
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
   },
   "staticData": {
     "node:Schedule hàng giờ": {

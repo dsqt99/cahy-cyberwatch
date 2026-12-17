@@ -9,16 +9,20 @@
   "nodes": [
     {
       "id": "a1b2c3d4-0001-4000-8000-000000000001",
-      "name": "Lịch nuôi phiên (09:00 & 15:00)",
+      "name": "Lịch nuôi phiên (4 lượt/ngày)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [-640, 120],
+      "position": [
+        -900,
+        120
+      ],
+      "notes": "Phút :40 để không trùng lượt quét FB (:05), TikTok (:20) và chụp ảnh (:35) đang dùng trình duyệt.",
       "parameters": {
         "rule": {
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 9,15 * * *"
+              "expression": "40 8,11,16,20 * * *"
             }
           ]
         }
@@ -29,17 +33,46 @@
       "name": "Chạy thủ công (Test ngay)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [-640, 320],
+      "position": [
+        -900,
+        320
+      ],
       "parameters": {}
+    },
+    {
+      "id": "a1b2c3d4-0010-4000-8000-000000000010",
+      "name": "Chọn trang ghé thăm",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -640,
+        220
+      ],
+      "alwaysOutputData": true,
+      "notes": "2 trang/nhóm FB ngẫu nhiên trong danh sách theo dõi (ANTT + Phản động): nick chỉ đọc, giống người theo dõi trang.",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT s.link FROM sources s WHERE s.deleted_at IS NULL AND s.parent_id IN ('c315ac35-4378-43b8-8cb1-3885034cc929'::uuid, 'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid) AND COALESCE(s.link, '') ~* '^https://(www\\.|m\\.|web\\.)?facebook\\.com/.' ORDER BY random() LIMIT 2",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      }
     },
     {
       "id": "a1b2c3d4-0003-4000-8000-000000000003",
       "name": "Cấu hình & Trễ ngẫu nhiên",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-380, 220],
+      "position": [
+        -380,
+        220
+      ],
       "parameters": {
-        "jsCode": "const isManual = $input.first()?.json?.timestamp === undefined && Object.keys($input.first()?.json || {}).length === 0;\nconst rand = (min, max) => min + Math.floor(Math.random() * (max - min + 1));\n\nreturn [\n  {\n    json: {\n      profile_id: 'fb-hungyen-main',\n      scroll_steps: rand(5, 8),\n      max_likes: rand(1, 2),\n      max_see_more: rand(1, 2),\n      min_pause_ms: 3500,\n      max_pause_ms: 8000,\n      delay_seconds: isManual ? 0 : rand(60, 900),\n      trigger_mode: isManual ? 'manual' : 'schedule',\n    },\n  },\n];"
+        "jsCode": "// Each run is ~3-5 minutes: 14-24 feed scrolls, then 3-6 scrolls on each visited page.\nlet isManual = true;\ntry { isManual = !$('Lịch nuôi phiên (4 lượt/ngày)').isExecuted; } catch (e) {}\nconst rand = (min, max) => min + Math.floor(Math.random() * (max - min + 1));\nconst visitUrls = $input.all().map((i) => i.json.link).filter(Boolean);\n\nreturn [\n  {\n    json: {\n      profile_id: 'fb-hungyen-main',\n      scroll_steps: rand(14, 24),\n      max_see_more: rand(1, 3),\n      min_pause_ms: 3500,\n      max_pause_ms: 9000,\n      visit_urls: visitUrls,\n      visit_scrolls: rand(3, 6),\n      delay_seconds: isManual ? 0 : rand(0, 360),\n      trigger_mode: isManual ? 'manual' : 'schedule',\n    },\n  },\n];"
       }
     },
     {
@@ -47,7 +80,10 @@
       "name": "Chờ ngẫu nhiên tránh đều giờ",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
-      "position": [-140, 220],
+      "position": [
+        -140,
+        220
+      ],
       "webhookId": "fb-warmup-wait-0001",
       "parameters": {
         "amount": "={{ $json.delay_seconds }}",
@@ -59,7 +95,10 @@
       "name": "Gọi Agent Nuôi Phiên FB",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [120, 220],
+      "position": [
+        120,
+        220
+      ],
       "onError": "continueRegularOutput",
       "parameters": {
         "method": "POST",
@@ -75,9 +114,34 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ profile_id: $json.profile_id, scroll_steps: $json.scroll_steps, max_likes: $json.max_likes, max_see_more: $json.max_see_more, min_pause_ms: $json.min_pause_ms, max_pause_ms: $json.max_pause_ms }) }}",
+        "jsonBody": "={{ JSON.stringify({ profile_id: $json.profile_id, scroll_steps: $json.scroll_steps, max_see_more: $json.max_see_more, min_pause_ms: $json.min_pause_ms, max_pause_ms: $json.max_pause_ms, visit_urls: $json.visit_urls, visit_scrolls: $json.visit_scrolls }) }}",
         "options": {
-          "timeout": 180000
+          "timeout": 600000
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0011-4000-8000-000000000011",
+      "name": "Ghi lịch sử nuôi phiên",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        380,
+        220
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH inserted AS (\n  INSERT INTO fb_warmup_log (profile_id, ok, trigger_mode, started_at, finished_at, duration_ms, scrolls, see_more_clicks, pages_visited, final_url, error)\n  VALUES ($1, $2::boolean, $3, NULLIF($4, '')::timestamptz, NULLIF($5, '')::timestamptz, $6::int, $7::int, $8::int, $9::jsonb, NULLIF($10, ''), NULLIF($11, ''))\n  RETURNING id, profile_id, ok\n),\ncfg AS (\n  SELECT GREATEST(1, COALESCE((SELECT NULLIF(setting_value, '')::int FROM settings WHERE key_name = 'fb_warmup_min_runs'), 6)) AS min_runs\n),\nlast_fail AS (\n  SELECT MAX(l.id) AS fail_id\n  FROM fb_warmup_log l\n  JOIN inserted i ON l.profile_id = i.profile_id\n  WHERE l.ok = FALSE AND l.id < i.id\n),\nstreak AS (\n  SELECT\n    i.id,\n    i.profile_id,\n    i.ok AS run_ok,\n    cfg.min_runs,\n    CASE\n      WHEN NOT i.ok THEN 0\n      ELSE (\n        SELECT COUNT(*)::int\n        FROM fb_warmup_log l\n        CROSS JOIN last_fail lf\n        WHERE l.profile_id = i.profile_id\n          AND l.ok = TRUE\n          AND l.id <= i.id\n          AND (lf.fail_id IS NULL OR l.id > lf.fail_id)\n      )\n    END AS consecutive_ok\n  FROM inserted i\n  CROSS JOIN cfg\n),\ndesired AS (\n  SELECT\n    id,\n    profile_id,\n    run_ok,\n    consecutive_ok,\n    min_runs,\n    (run_ok AND consecutive_ok >= min_runs) AS is_ready,\n    CASE WHEN (run_ok AND consecutive_ok >= min_runs) THEN 'real' ELSE 'anonymous' END AS crawl_mode\n  FROM streak\n),\nupserted AS (\n  INSERT INTO settings (key_name, setting_value, description, updated_at)\n  SELECT v.key_name, v.setting_value, v.description, now()\n  FROM desired d\n  CROSS JOIN LATERAL (\n    VALUES\n      ('fb_warmup_ready', CASE WHEN d.is_ready THEN 'true' ELSE 'false' END, 'Cờ tự động chuyển sang true khi đủ số lượt warmup liên tiếp thành công'),\n      ('fb_crawl_mode', d.crawl_mode, 'Chế độ quét Facebook hiện tại: anonymous | real'),\n      ('fb_crawl_profile', d.profile_id, 'Tên profile FoxProfile thật dùng khi fb_crawl_mode = real')\n  ) AS v(key_name, setting_value, description)\n  WHERE NOT d.run_ok OR d.is_ready\n  ON CONFLICT (key_name) DO UPDATE SET\n    setting_value = EXCLUDED.setting_value,\n    updated_at = now()\n  RETURNING key_name\n)\nSELECT\n  d.id,\n  d.consecutive_ok,\n  d.min_runs,\n  d.is_ready,\n  d.crawl_mode,\n  COALESCE((SELECT array_agg(u.key_name) FROM upserted u), ARRAY[]::text[]) AS updated_flags\nFROM desired d",
+        "options": {
+          "queryReplacement": "={{ (() => { const r = $('Gọi Agent Nuôi Phiên FB').item.json; const c = $('Cấu hình & Trễ ngẫu nhiên').item.json; const a = r.actions || {}; const err = r.ok === true ? '' : String(r.error?.message || r.error || 'Unknown error').slice(0, 1000); return [c.profile_id, String(r.ok === true), c.trigger_mode, r.started_at || '', r.finished_at || '', Number(r.duration_ms || 0), Number(a.scrolls || 0), Number(a.see_more_clicks || 0), JSON.stringify(a.pages_visited || []), r.final_url || '', err]; })() }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
         }
       }
     },
@@ -86,7 +150,10 @@
       "name": "Kiểm tra phiên còn sống?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [380, 220],
+      "position": [
+        640,
+        220
+      ],
       "parameters": {
         "conditions": {
           "options": {
@@ -98,7 +165,7 @@
           "conditions": [
             {
               "id": "cond-fb-warmup-ok",
-              "leftValue": "={{ $json.ok }}",
+              "leftValue": "={{ $('Gọi Agent Nuôi Phiên FB').item.json.ok === true }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -117,16 +184,49 @@
       "name": "Kết quả Nuôi thành công",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [640, 120],
+      "position": [
+        900,
+        120
+      ],
       "parameters": {
         "assignments": {
           "assignments": [
-            { "id": "res-status", "name": "status", "value": "ok", "type": "string" },
-            { "id": "res-profile", "name": "profile_id", "value": "={{ $json.profile_id }}", "type": "string" },
-            { "id": "res-scrolls", "name": "scrolls", "value": "={{ $json.actions?.scrolls ?? 0 }}", "type": "number" },
-            { "id": "res-likes", "name": "likes", "value": "={{ $json.actions?.likes ?? 0 }}", "type": "number" },
-            { "id": "res-duration", "name": "duration_ms", "value": "={{ $json.duration_ms ?? 0 }}", "type": "number" },
-            { "id": "res-finished", "name": "finished_at", "value": "={{ $json.finished_at }}", "type": "string" }
+            {
+              "id": "res-status",
+              "name": "status",
+              "value": "ok",
+              "type": "string"
+            },
+            {
+              "id": "res-profile",
+              "name": "profile_id",
+              "value": "={{ $('Gọi Agent Nuôi Phiên FB').item.json.profile_id }}",
+              "type": "string"
+            },
+            {
+              "id": "res-scrolls",
+              "name": "scrolls",
+              "value": "={{ $('Gọi Agent Nuôi Phiên FB').item.json.actions?.scrolls ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "res-pages",
+              "name": "pages_visited",
+              "value": "={{ ($('Gọi Agent Nuôi Phiên FB').item.json.actions?.pages_visited || []).filter((p) => !p.error).length }}",
+              "type": "number"
+            },
+            {
+              "id": "res-duration",
+              "name": "duration_ms",
+              "value": "={{ $('Gọi Agent Nuôi Phiên FB').item.json.duration_ms ?? 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "res-finished",
+              "name": "finished_at",
+              "value": "={{ $('Gọi Agent Nuôi Phiên FB').item.json.finished_at }}",
+              "type": "string"
+            }
           ]
         },
         "options": {}
@@ -137,18 +237,31 @@
       "name": "Cảnh báo Mất phiên / Checkpoint",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [640, 320],
+      "position": [
+        900,
+        320
+      ],
       "parameters": {
         "assignments": {
           "assignments": [
-            { "id": "err-status", "name": "status", "value": "login_required_or_error", "type": "string" },
+            {
+              "id": "err-status",
+              "name": "status",
+              "value": "login_required_or_error",
+              "type": "string"
+            },
             {
               "id": "err-msg",
               "name": "message",
               "value": "Phiên Facebook đã hết hạn hoặc bị checkpoint. Hãy mở Dashboard -> Tự động hóa -> Nạp lại Cookie-Editor JSON vào fb-hungyen-main.",
               "type": "string"
             },
-            { "id": "err-detail", "name": "error", "value": "={{ $json.error?.message || $json.error || 'Unknown error' }}", "type": "string" }
+            {
+              "id": "err-detail",
+              "name": "error",
+              "value": "={{ $('Gọi Agent Nuôi Phiên FB').item.json.error?.message || $('Gọi Agent Nuôi Phiên FB').item.json.error || 'Unknown error' }}",
+              "type": "string"
+            }
           ]
         },
         "options": {}
@@ -159,47 +272,133 @@
       "name": "Gửi cảnh báo Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [900, 320],
+      "position": [
+        1160,
+        320
+      ],
       "onError": "continueRegularOutput",
       "parameters": {
         "chatId": "-5335154740",
         "text": "={{ '⚠️ [CAHY CyberWatch - Nuôi FB]\\n' + $json.message + '\\nChi tiết: ' + $json.error }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "None"
         }
       },
       "credentials": {
         "telegramApi": {
-          "id": "EEl6ydmsTcCXGcwP",
-          "name": "Telegram account dsqt99"
+          "id": "98sMn2F71zoJjKOv",
+          "name": "Telegram account"
         }
       }
     }
   ],
   "connections": {
-    "Lịch nuôi phiên (09:00 & 15:00)": {
-      "main": [[{ "node": "Cấu hình & Trễ ngẫu nhiên", "type": "main", "index": 0 }]]
+    "Lịch nuôi phiên (4 lượt/ngày)": {
+      "main": [
+        [
+          {
+            "node": "Chọn trang ghé thăm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Chạy thủ công (Test ngay)": {
-      "main": [[{ "node": "Cấu hình & Trễ ngẫu nhiên", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Chọn trang ghé thăm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chọn trang ghé thăm": {
+      "main": [
+        [
+          {
+            "node": "Cấu hình & Trễ ngẫu nhiên",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Cấu hình & Trễ ngẫu nhiên": {
-      "main": [[{ "node": "Chờ ngẫu nhiên tránh đều giờ", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Chờ ngẫu nhiên tránh đều giờ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Chờ ngẫu nhiên tránh đều giờ": {
-      "main": [[{ "node": "Gọi Agent Nuôi Phiên FB", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Gọi Agent Nuôi Phiên FB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Gọi Agent Nuôi Phiên FB": {
-      "main": [[{ "node": "Kiểm tra phiên còn sống?", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Ghi lịch sử nuôi phiên",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ghi lịch sử nuôi phiên": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra phiên còn sống?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Kiểm tra phiên còn sống?": {
       "main": [
-        [{ "node": "Kết quả Nuôi thành công", "type": "main", "index": 0 }],
-        [{ "node": "Cảnh báo Mất phiên / Checkpoint", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Kết quả Nuôi thành công",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cảnh báo Mất phiên / Checkpoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Cảnh báo Mất phiên / Checkpoint": {
-      "main": [[{ "node": "Gửi cảnh báo Telegram", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Gửi cảnh báo Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "pinData": {},

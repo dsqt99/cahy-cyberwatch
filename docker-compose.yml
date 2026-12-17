@@ -81,6 +81,33 @@ services:
     networks:
       - cahy_net
 
+  # S3-compatible object storage for screenshot evidence (bucket created by cahy_agent on start)
+  minio:
+    # Built from official source: MinIO stopped publishing community images to Docker Hub / Quay
+    build:
+      context: ./stack/minio
+      dockerfile: Dockerfile
+    image: cahy-minio:latest
+    container_name: cahy_minio
+    restart: unless-stopped
+    ports:
+      # Admin-only loopback ports: S3 API and web console
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-cahy-minio}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+      - TZ=Asia/Ho_Chi_Minh
+    volumes:
+      - ./data/minio:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - cahy_net
+
   cahy_agent:
     build:
       context: .
@@ -91,6 +118,8 @@ services:
     depends_on:
       foxprofile:
         condition: service_started
+      minio:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${AGENT_PORT:-5680}:5680"
     environment:
@@ -103,14 +132,64 @@ services:
       - FOXPROFILE_PORT=8010
       - FOXPROFILE_API_TOKEN=${FOXPROFILE_API_TOKEN:-cahy-foxprofile-internal-token}
       - SCREENSHOT_DIR=/screenshots
+      - S3_ENDPOINT=http://minio:9000
+      - S3_ACCESS_KEY=${MINIO_ROOT_USER:-cahy-minio}
+      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD:-}
+      - S3_BUCKET=${S3_BUCKET:-cahy-screenshots}
+      - SCREENSHOT_RETENTION_DAYS=${SCREENSHOT_RETENTION_DAYS:-30}
       - DEFAULT_PROFILE=${DEFAULT_PROFILE:-fb-hungyen-main}
       - N8N_URL=http://n8n:5678
       - N8N_API_KEY=${N8N_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - LLM_DISABLE_THINKING=${LLM_DISABLE_THINKING:-}
       - BROWSER_IDLE_SECONDS=${BROWSER_IDLE_SECONDS:-120}
       - MAX_CONCURRENT_BROWSERS=${MAX_CONCURRENT_BROWSERS:-2}
+      - QUEUE_WAIT_SECONDS=${QUEUE_WAIT_SECONDS:-60}
       - TZ=Asia/Ho_Chi_Minh
     volumes:
       - ./screenshots:/screenshots
+    networks:
+      - cahy_net
+
+  # AI service: LangGraph agents (analyst chat, rebuttals, trend reports) behind FastAPI at /api/ai/*
+  cahy_ai:
+    build:
+      context: ./stack/ai-agent
+      dockerfile: Dockerfile
+    image: cahy-ai:latest
+    container_name: cahy_ai
+    restart: unless-stopped
+    depends_on:
+      n8n_postgres:
+        condition: service_healthy
+      postgres_api:
+        condition: service_started
+    environment:
+      - PG_HOST=n8n_postgres
+      - PG_PORT=5432
+      - PG_USER=${POSTGRES_USER:-postgres}
+      - PG_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - PG_DATABASE=cahy_cyberwatch
+      - AUTH_TOKEN_SECRET=${AUTH_TOKEN_SECRET:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - LLM_DISABLE_THINKING=${LLM_DISABLE_THINKING:-}
+      - IMAGE_MODEL=${IMAGE_MODEL:-dall-e-3}
+      - IMAGE_SIZE=${IMAGE_SIZE:-1024x1024}
+      - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL:-http://langfuse:3000}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
+      # news_queue worker: links queued from the dashboard -> AI analysis -> news (+ screenshot via cahy_agent)
+      - CAHY_AGENT_URL=http://cahy_agent:5680
+      - WEBHOOK_TOKEN=${WEBHOOK_TOKEN:-}
+      - FB_CRAWL_PROFILE=${FB_CRAWL_PROFILE:-}
+      - TIKTOK_CRAWL_PROFILE=${TIKTOK_CRAWL_PROFILE:-tiktok-public-anon}
+      - NEWS_QUEUE_ENABLED=${NEWS_QUEUE_ENABLED:-true}
+      - NEWS_QUEUE_POLL_SECONDS=${NEWS_QUEUE_POLL_SECONDS:-30}
+      - TZ=Asia/Ho_Chi_Minh
     networks:
       - cahy_net
 
@@ -151,6 +230,9 @@ services:
       - FB_BATCH_LIMIT=${FB_BATCH_LIMIT:-5}
       - FB_CRAWL_PROFILE=${FB_CRAWL_PROFILE:-fb-public-anon}
       - FB_ALLOW_ANONYMOUS=${FB_ALLOW_ANONYMOUS:-true}
+      - TIKTOK_BATCH_LIMIT=${TIKTOK_BATCH_LIMIT:-5}
+      - TIKTOK_SEARCH_MAX_AGE_DAYS=${TIKTOK_SEARCH_MAX_AGE_DAYS:-7}
+      - TIKTOK_CRAWL_PROFILE=${TIKTOK_CRAWL_PROFILE:-tiktok-public-anon}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
@@ -175,6 +257,10 @@ services:
       - N8N_PUBLIC_API_SWAGGER_UI_ENABLED=true
       - N8N_DIAGNOSTICS_ENABLED=false
       - N8N_PERSONALIZATION_ENABLED=false
+      # Tự dọn lịch sử chạy cũ để CSDL n8n không phình (mặc định giữ 7 ngày, tối đa 5000 lần chạy)
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=${N8N_EXECUTIONS_MAX_AGE_HOURS:-168}
+      - EXECUTIONS_DATA_PRUNE_MAX_COUNT=${N8N_EXECUTIONS_MAX_COUNT:-5000}
     volumes:
       - cahy_n8n_local_data:/home/node/.n8n
       - ./screenshots:/screenshots
@@ -193,6 +279,8 @@ services:
       postgres_api:
         condition: service_started
       n8n:
+        condition: service_started
+      cahy_ai:
         condition: service_started
     ports:
       # Public/LAN web entry point (put behind Cloudflare Tunnel / Caddy / Nginx SSL in prod)

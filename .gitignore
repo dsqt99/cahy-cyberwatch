@@ -20,3 +20,9 @@ foxprofile/logs/
 # dashboard build output and deps
 dashboard/node_modules/
 dashboard/dist/
+
+# Python AI service local env
+stack/ai-agent/.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/

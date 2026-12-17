@@ -15,11 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { rebuttalsService, createRebuttal, n8nFetch } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/api/agent";
-
-const POST_TIMEOUT = 600_000;
-const GET_CONTENT_TIMEOUT = 60_000;
+import { rebuttalsService, createRebuttal, aiRequest } from "@/lib/supabase";
 
 interface Scenario {
   title: string;
@@ -28,110 +24,8 @@ interface Scenario {
   imageLoading?: boolean;
   posting?: boolean;
   postUrl?: string;
+  approved?: boolean;
 }
-
-const extractUrlFromResponse = (data: unknown): string | undefined => {
-  if (!data) return undefined;
-  if (typeof data === "string") {
-    return data.startsWith("http") ? data.trim() : undefined;
-  }
-
-  const obj = Array.isArray(data) ? data[0] : data;
-  if (!obj || typeof obj !== "object" || obj === null) return undefined;
-
-  const record = obj as Record<string, unknown>;
-  const keys = ["post_url"];
-
-  for (const k of keys) {
-    const val = record[k];
-    if (typeof val === "string" && val.startsWith("http")) {
-      return val.trim();
-    }
-  }
-
-  for (const subKey of ["json", "data", "body", "result", "output"]) {
-    if (
-      record[subKey] &&
-      (typeof record[subKey] === "object" || typeof record[subKey] === "string")
-    ) {
-      const nested = extractUrlFromResponse(record[subKey]);
-      if (nested) return nested;
-    }
-  }
-
-  return undefined;
-};
-
-const extractContentFromResponse = (data: unknown): string => {
-  if (!data) return "";
-
-  if (typeof data === "string") {
-    try {
-      const parsed: unknown = JSON.parse(data);
-      if (parsed && typeof parsed === "object") {
-        return extractContentFromResponse(parsed);
-      }
-    } catch {
-      return data;
-    }
-    return data;
-  }
-
-  if (Array.isArray(data)) {
-    for (const item of data) {
-      const extracted = extractContentFromResponse(item);
-      if (extracted) return extracted;
-    }
-    return "";
-  }
-
-  if (typeof data === "object" && data !== null) {
-    const obj = data as Record<string, unknown>;
-
-    if (typeof obj.content === "string" && obj.content.trim()) {
-      return obj.content.trim();
-    }
-
-    if (obj.content && typeof obj.content === "object") {
-      const nested = extractContentFromResponse(obj.content);
-      if (nested) return nested;
-    }
-
-    if (obj.json && typeof obj.json === "object") {
-      const jsonContent = extractContentFromResponse(obj.json);
-      if (jsonContent) return jsonContent;
-    }
-
-    for (const key of ["data", "body", "result", "payload", "output", "item"]) {
-      if (obj[key] && (typeof obj[key] === "object" || Array.isArray(obj[key]))) {
-        const nested = extractContentFromResponse(obj[key]);
-        if (nested) return nested;
-      }
-    }
-
-    for (const altKey of ["text", "message", "post_content", "body_text"]) {
-      if (typeof obj[altKey] === "string" && (obj[altKey] as string).trim()) {
-        return (obj[altKey] as string).trim();
-      }
-    }
-  }
-
-  return "";
-};
-
-const base64ToBlob = (base64Data: string, defaultType = "image/png"): Blob => {
-  const cleanB64 = base64Data.includes(",") ? base64Data.split(",")[1] : base64Data;
-  const match = base64Data.match(/^data:(image\/[a-zA-Z]+);base64,/);
-  const mimeType = match ? match[1] : defaultType;
-
-  const byteCharacters = atob(cleanB64);
-  const byteNumbers = new Array(byteCharacters.length);
-  for (let i = 0; i < byteCharacters.length; i++) {
-    byteNumbers[i] = byteCharacters.charCodeAt(i);
-  }
-  const byteArray = new Uint8Array(byteNumbers);
-  return new Blob([byteArray], { type: mimeType });
-};
 
 export const ManualPost = () => {
   const [linkUrl, setLinkUrl] = useState("");
@@ -149,43 +43,20 @@ export const ManualPost = () => {
 
     setIsFetchingContent(true);
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), GET_CONTENT_TIMEOUT);
-
-      const res = await n8nFetch(`${getN8nWebhookBaseSync()}get-post-content`, {
+      const res = await aiRequest<{ content?: string }>("/extract", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          url: linkUrl.trim(),
-          link: linkUrl.trim(),
-        }),
-        signal: controller.signal,
+        body: JSON.stringify({ url: linkUrl.trim() }),
+        signal: AbortSignal.timeout(60_000),
       });
-
-      clearTimeout(timeoutId);
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      let content = "";
-      const raw = await res.text();
-      if (raw) {
-        try {
-          const data: unknown = JSON.parse(raw);
-          content = extractContentFromResponse(data);
-        } catch {
-          content = raw;
-        }
-      }
-
-      if (!content.trim()) {
-        throw new Error("Nội dung rỗng hoặc không tìm thấy trường văn bản");
-      }
-
-      setSourceText(content.trim());
+      const content = (res.content || "").trim();
+      if (!content) throw new Error("Nội dung rỗng");
+      setSourceText(content);
       toast.success("Đã trích xuất nội dung bài viết từ URL.");
     } catch (err) {
       console.error("Lỗi lấy nội dung:", err);
-      toast.error("Không lấy được nội dung tự động, vui lòng dán văn bản thủ công.");
+      toast.error(
+        `Không lấy được nội dung tự động (${err instanceof Error ? err.message : "lỗi"}). Vui lòng dán văn bản thủ công.`
+      );
     } finally {
       setIsFetchingContent(false);
     }
@@ -205,46 +76,33 @@ export const ManualPost = () => {
     setScenarios([]);
 
     try {
-      const res = await n8nFetch(`${getN8nWebhookBaseSync()}generate-rebuttals`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ summaries: [sourceText.trim()] }),
-      });
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      const data: unknown = await res.json();
-
-      const items = Array.isArray(data) ? data : data && typeof data === "object" ? [data] : [];
-      const nested =
-        items[0] && typeof items[0] === "object"
-          ? (items[0] as Record<string, unknown>).rebuttals
-          : undefined;
-      const sourceList = Array.isArray(nested)
-        ? nested
-        : items.flatMap((it) => (it && typeof it === "object" ? [it as Record<string, unknown>] : []));
-
-      const parsed: Scenario[] = sourceList
+      // LangGraph: phân tích luận điệu -> soạn 3 phương án -> kiểm tra & soạn lại nếu lỗi
+      const res = await aiRequest<{ rebuttals?: { title?: string; content?: string }[]; engine?: string }>(
+        "/rebuttals/generate",
+        { method: "POST", body: JSON.stringify({ summaries: [sourceText.trim()] }) }
+      );
+      const parsed: Scenario[] = (res.rebuttals || [])
         .map((item, index) => ({
-          title:
-            typeof item.title === "string" && item.title.trim()
-              ? item.title.trim()
-              : `Phương án ${index + 1}`,
-          content: typeof item.content === "string" ? item.content : "",
+          title: item.title?.trim() || `Phương án ${index + 1}`,
+          content: item.content || "",
         }))
         .filter((s) => s.content.trim());
 
       if (parsed.length === 0) {
-        toast.error("Luồng AI không trả về kịch bản nào. Vui lòng thử lại.");
+        toast.error("AI không trả về kịch bản nào. Vui lòng thử lại.");
         return;
       }
 
       setScenarios(parsed.slice(0, 3));
       setSelectedIdx(0);
-      toast.success(`Đã biên soạn ${Math.min(parsed.length, 3)} phương án phản bác.`);
+      if (res.engine === "template") {
+        toast.warning("Mô hình AI không phản hồi, đang hiển thị kịch bản mẫu.");
+      } else {
+        toast.success(`Đã biên soạn ${Math.min(parsed.length, 3)} phương án phản bác.`);
+      }
     } catch (err) {
       console.error("Lỗi tạo kịch bản:", err);
-      toast.error("Không thể gọi webhook tạo kịch bản trên n8n.");
+      toast.error(`Không thể tạo kịch bản: ${err instanceof Error ? err.message : "lỗi"}`);
     } finally {
       setIsGenerating(false);
     }
@@ -259,153 +117,48 @@ export const ManualPost = () => {
 
     updateScenario(idx, { imageLoading: true });
     try {
-      const res = await n8nFetch(`${getN8nWebhookBaseSync()}generate-rebuttal-image`, {
+      const res = await aiRequest<{ image_base64?: string }>("/rebuttals/image", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: scenario.content }),
       });
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      const contentType = res.headers.get("content-type") || "";
-      let b64 = "";
-
-      if (contentType.includes("image/") || contentType.includes("application/octet-stream")) {
-        const arrayBuffer = await res.arrayBuffer();
-        const bytes = new Uint8Array(arrayBuffer);
-        let binary = "";
-        for (let i = 0; i < bytes.byteLength; i++) {
-          binary += String.fromCharCode(bytes[i]);
-        }
-        b64 = btoa(binary);
-      } else {
-        const rawText = await res.text();
-        try {
-          const data: unknown = JSON.parse(rawText);
-          const obj = Array.isArray(data) ? data[0] : data;
-          if (obj && typeof obj === "object") {
-            const record = obj as Record<string, unknown>;
-            b64 =
-              (typeof record.image_base64 === "string" && record.image_base64) ||
-              (typeof record.imageBase64 === "string" && record.imageBase64) ||
-              (typeof record.image === "string" && record.image) ||
-              "";
-          }
-        } catch {
-          b64 = rawText.trim();
-        }
-      }
-
-      if (!b64) {
-        throw new Error("Thiếu dữ liệu ảnh trong phản hồi");
-      }
-
-      updateScenario(idx, { imageBase64: b64 });
+      if (!res.image_base64) throw new Error("Thiếu dữ liệu ảnh trong phản hồi");
+      updateScenario(idx, { imageBase64: res.image_base64 });
       toast.success("Đã tạo ảnh minh họa cho phương án.");
     } catch (err) {
       console.error("Lỗi tạo ảnh:", err);
-      toast.error("Không thể tạo ảnh minh họa qua n8n.");
+      toast.error(`Không thể tạo ảnh minh họa: ${err instanceof Error ? err.message : "lỗi"}`);
     } finally {
       updateScenario(idx, { imageLoading: false });
     }
   };
 
+  // Lưu phương án đã duyệt vào kho bài phản bác (trạng thái "published").
+  // Hệ thống chưa có kết nối tự đăng lên Fanpage: cán bộ sao chép nội dung/ảnh để đăng thủ công.
   const handlePublish = async (idx: number) => {
     const scenario = scenarios[idx];
     if (!scenario?.title.trim() || !scenario.content.trim()) {
-      toast.error("Phương án cần có đủ tiêu đề và nội dung trước khi đăng.");
+      toast.error("Phương án cần có đủ tiêu đề và nội dung trước khi duyệt.");
       return;
     }
 
     updateScenario(idx, { posting: true });
-
     try {
       const { id, error } = await createRebuttal({
         title: scenario.title,
         content: scenario.content,
         status: "draft",
       });
+      if (error || !id) throw new Error("Không tạo được bản ghi bài phản bác");
 
-      if (error || !id) throw new Error("Không tạo được bản ghi rebuttal");
-
-      if (scenario.imageBase64) {
-        await rebuttalsService.updateRebuttal(id, { image_base64: scenario.imageBase64 });
-      }
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), POST_TIMEOUT);
-
-      let res: Response;
-
-      if (scenario.imageBase64) {
-        const imageBlob = base64ToBlob(scenario.imageBase64);
-        const formData = new FormData();
-        formData.append("content", scenario.content);
-        formData.append("title", scenario.title);
-        formData.append("rebuttalId", id);
-        formData.append("text", scenario.content);
-        formData.append("image_base64", scenario.imageBase64);
-        formData.append("data", imageBlob, "rebuttal_image.png");
-        formData.append("image", imageBlob, "rebuttal_image.png");
-        formData.append("file", imageBlob, "rebuttal_image.png");
-
-        res = await n8nFetch(`${getN8nWebhookBaseSync()}post-rebuttal-manual`, {
-          method: "POST",
-          body: formData,
-          signal: controller.signal,
-        });
-      } else {
-        res = await n8nFetch(`${getN8nWebhookBaseSync()}post-rebuttal-manual`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            content: scenario.content,
-            title: scenario.title,
-            rebuttalId: id,
-          }),
-          signal: controller.signal,
-        });
-      }
-
-      clearTimeout(timeoutId);
-
-      if (res.status === 401) {
-        toast.error("Lỗi xác thực (HTTP 401): Phiên làm việc hết hạn hoặc không đủ quyền.");
-        return;
-      }
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      let postUrl: string | undefined;
-      try {
-        const rawText = await res.text();
-        if (rawText) {
-          try {
-            const data: unknown = JSON.parse(rawText);
-            postUrl = extractUrlFromResponse(data);
-          } catch {
-            if (rawText.trim().startsWith("http")) {
-              postUrl = rawText.trim();
-            }
-          }
-        }
-      } catch (e) {
-        console.warn("Không đọc được body phản hồi:", e);
-      }
-
-      if (postUrl) {
-        updateScenario(idx, { postUrl });
-        await rebuttalsService.updateRebuttal(id, { post_url: postUrl, status: "published" });
-      }
-
-      toast.success("Đã đăng bài phản bác lên Fanpage.");
+      await rebuttalsService.updateRebuttal(id, {
+        ...(scenario.imageBase64 ? { image_base64: scenario.imageBase64 } : {}),
+        status: "published",
+      });
+      updateScenario(idx, { approved: true });
+      toast.success("Đã duyệt và lưu bài phản bác. Sao chép nội dung để đăng lên Fanpage.");
     } catch (err) {
-      console.error("Lỗi đăng bài:", err);
-      if (err instanceof DOMException && err.name === "AbortError") {
-        toast.error("Yêu cầu quá hạn (10 phút). n8n có thể vẫn đang xử lý nền.");
-      } else {
-        toast.error("Đăng bài thất bại. Kiểm tra lại webhook post-rebuttal-manual.");
-      }
+      console.error("Lỗi duyệt bài:", err);
+      toast.error(`Không lưu được bài phản bác: ${err instanceof Error ? err.message : "lỗi"}`);
     } finally {
       updateScenario(idx, { posting: false });
     }
@@ -554,15 +307,20 @@ export const ManualPost = () => {
                   <Button
                     size="sm"
                     onClick={() => void handlePublish(i)}
-                    disabled={scenario.posting}
+                    disabled={scenario.posting || scenario.approved}
                     className="h-9 gap-1.5 text-xs tactile-press"
+                    title="Lưu phương án vào kho bài phản bác (chưa tự đăng lên Fanpage)"
                   >
                     {scenario.posting ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : scenario.approved ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     ) : (
                       <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
                     )}
-                    <span>{scenario.posting ? "Đang xuất bản..." : "Phê duyệt & Đăng bài"}</span>
+                    <span>
+                      {scenario.posting ? "Đang lưu..." : scenario.approved ? "Đã duyệt & lưu" : "Phê duyệt & Lưu bài"}
+                    </span>
                   </Button>
                   <Button
                     variant="outline"

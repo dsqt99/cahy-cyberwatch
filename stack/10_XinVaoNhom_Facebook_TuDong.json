@@ -1,0 +1,370 @@
+{
+  "id": "cahyFbJoinGroup10",
+  "name": "10. Xin vào nhóm - Facebook (Từ từ, giống người)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000101",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -900,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 9,14,19 * * *"
+            }
+          ]
+        }
+      },
+      "notes": "3 lần/ngày, mỗi lần tối đa 1 nhóm. Agent còn giới hạn cứng 3 yêu cầu/24h và cách nhau ≥ 15 phút."
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000102",
+      "name": "Trễ ngẫu nhiên đầu lượt (0-40 phút)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -680,
+        200
+      ],
+      "parameters": {
+        "amount": "={{ Math.floor(Math.random() * 2400) }}",
+        "unit": "seconds"
+      },
+      "notes": "Lệch giờ ngẫu nhiên để không bấm đều đặn đúng giờ (giảm dấu hiệu bot)."
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000103",
+      "name": "Chạy ngay (webhook nội bộ)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -900,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cahy-run-fbjoin",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "notes": "Chỉ gọi từ trong mạng nội bộ (nginx chặn /webhook/). Kiểm tra x-cahy-token = WEBHOOK_TOKEN."
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000104",
+      "name": "Kiểm tra token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -680,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// Chỉ cahy_agent (có WEBHOOK_TOKEN) được kích hoạt; sai token thì dừng, không chạy gì.\nconst headers = $input.first().json.headers || {};\nconst expected = $env.WEBHOOK_TOKEN || '';\nif (!expected || headers['x-cahy-token'] !== expected) return [];\nreturn [{ json: { triggeredBy: 'manual', at: new Date().toISOString() } }];"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000105",
+      "name": "Chọn nhóm cần xin vào",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -440,
+        300
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  s.id,\n  s.name,\n  s.link,\n  COALESCE(NULLIF((SELECT setting_value FROM settings WHERE key_name = 'fb_crawl_profile'), ''), 'fb-hungyen-main') AS crawl_profile\nFROM sources s\nWHERE s.deleted_at IS NULL\n  AND s.parent_id IN ('c315ac35-4378-43b8-8cb1-3885034cc929'::uuid, 'e9731f2c-b7a8-4696-ab0e-f3263044aed8'::uuid)\n  AND s.link ~* '^https://(www\\.|m\\.|web\\.)?facebook\\.com/groups/[^/?#]+'\n  AND COALESCE(s.metadata->'fb_join'->>'status', '') NOT IN ('joined', 'pending')\n  AND NOT (\n    COALESCE(s.metadata->'fb_join'->>'status', '') IN ('failed', 'questions_required')\n    AND (s.metadata->'fb_join'->>'at')::timestamptz > now() - interval '24 hours'\n  )\n  AND NOT EXISTS (SELECT 1 FROM news n WHERE n.source_id = s.id AND n.created_at > now() - interval '14 days')\nORDER BY (COALESCE(s.metadata->'fb_join'->>'status', '') = 'not_joined') DESC,\n         (SELECT count(*) FROM news n WHERE n.source_id = s.id) DESC,\n         s.name\nLIMIT 1",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      },
+      "notes": "Nhóm FB chưa có bài trong 14 ngày (nhiều khả năng chưa tham gia), chưa xin / chưa duyệt. Mỗi lượt 1 nhóm. Trạng thái nằm ở sources.metadata.fb_join."
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000106",
+      "name": "Gọi Agent xin vào nhóm",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -200,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://cahy_agent:5680/webhook/fb_join_group",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cahy-token",
+              "value": "={{ $env.WEBHOOK_TOKEN || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.link, profile_id: $json.crawl_profile || ($env.FB_CRAWL_PROFILE && $env.FB_CRAWL_PROFILE !== 'fb-public-anon' ? $env.FB_CRAWL_PROFILE : 'fb-hungyen-main'), answer_questions: true }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000107",
+      "name": "Chuẩn hóa kết quả",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Gom kết quả của Agent thành trạng thái lưu DB + nội dung Telegram.\nconst group = $('Chọn nhóm cần xin vào').item.json;\nconst r = $json || {};\nconst status = r.status || 'error';\nconst err = String(r.error?.message || r.error || '').slice(0, 300);\n// Hết hạn mức xin vào / chưa đủ giãn cách: không phải lỗi của nhóm, để lượt sau thử lại, không ghi DB.\nconst deferred = /join limit reached|join too soon/i.test(err);\nconst map = { requested: 'pending', joined: 'joined', already_member: 'joined', pending: 'pending', questions_required: 'questions_required' };\nconst store_status = deferred ? null : status === 'dry_run_ready' ? null : status in map ? map[status] : 'failed';\nconst name = r.group_name || group.name || group.link;\nconst nl = String.fromCharCode(10);\nconst answered = Array.isArray(r.answered_questions) ? r.answered_questions : [];\nconst qaSummary = answered.length\n  ? answered.map((q, idx) => (idx + 1) + '. ' + String(q.prompt || '').slice(0, 80) + ' => ' + String(q.answer || '').slice(0, 120)).join(nl)\n  : '';\nconst head = '[CAHY CyberWatch - Xin vào nhóm FB]' + nl;\nconst texts = {\n  requested: '✅ Đã gửi yêu cầu tham gia nhóm: ' + name + (qaSummary ? nl + '🤖 AI đã trả lời ' + answered.length + ' câu hỏi:' + nl + qaSummary : '') + nl + 'Chờ quản trị viên duyệt; khi được duyệt hệ thống sẽ tự quét nhóm.',\n  joined: '✅ Đã tham gia nhóm: ' + name + (qaSummary ? nl + '🤖 AI đã trả lời ' + answered.length + ' câu hỏi:' + nl + qaSummary : ''),\n  questions_required: '✋ Nhóm ' + name + ' vẫn yêu cầu hoàn tất câu hỏi thủ công bằng tài khoản fb-hungyen-main: ' + group.link + (r.detail ? nl + 'Chi tiết: ' + r.detail : ''),\n  no_join_button: '⚠️ Không thấy nút Tham gia nhóm ở ' + name + ' (nhóm có thể đã bị xoá/chặn). Sẽ thử lại sau 24 giờ.',\n  clicked_unverified: '⚠️ Đã bấm xin vào ' + name + ' nhưng chưa xác nhận được trạng thái. Sẽ thử lại sau 24 giờ.',\n  error: '⚠️ Lỗi khi xin vào nhóm ' + name + ': ' + err\n};\nconst text = deferred || status === 'dry_run_ready' ? null : texts[status] || (status in map ? null : texts.error);\nconst detail = err || qaSummary || r.detail || '';\nreturn [{ json: { id: group.id, link: group.link, name, status, store_status, store: store_status !== null, detail: detail.slice(0, 1000), group_access: r.group_access || '', notify: !!text, message: text ? head + text : '' } }];"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000108",
+      "name": "Cần lưu trạng thái?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        280,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-fbjoin-store",
+              "leftValue": "={{ $json.store === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000109",
+      "name": "Lưu trạng thái nhóm",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        520,
+        120
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE sources\nSET metadata = COALESCE(metadata, '{}'::jsonb)\n  || jsonb_build_object('fb_join', jsonb_build_object('status', $2::text, 'at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), 'detail', $3::text))\n  || CASE WHEN $4::text <> '' THEN jsonb_build_object('group_access', $4::text, 'group_access_at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')) ELSE '{}'::jsonb END\nWHERE id = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ [ $json.id, $json.store_status, $json.detail || \"\", $json.group_access || \"\" ] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "cahyPostgresDb01",
+          "name": "PostgreSQL CAHY CyberWatch"
+        }
+      }
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000110",
+      "name": "Cần báo Telegram?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        280,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-fbjoin-notify",
+              "leftValue": "={{ $json.notify === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0110-4000-8000-000000000111",
+      "name": "Báo Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        400
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "chatId": "-5335154740",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "None"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "98sMn2F71zoJjKOv",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Trễ ngẫu nhiên đầu lượt (0-40 phút)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trễ ngẫu nhiên đầu lượt (0-40 phút)": {
+      "main": [
+        [
+          {
+            "node": "Chọn nhóm cần xin vào",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chạy ngay (webhook nội bộ)": {
+      "main": [
+        [
+          {
+            "node": "Kiểm tra token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiểm tra token": {
+      "main": [
+        [
+          {
+            "node": "Chọn nhóm cần xin vào",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chọn nhóm cần xin vào": {
+      "main": [
+        [
+          {
+            "node": "Gọi Agent xin vào nhóm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gọi Agent xin vào nhóm": {
+      "main": [
+        [
+          {
+            "node": "Chuẩn hóa kết quả",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuẩn hóa kết quả": {
+      "main": [
+        [
+          {
+            "node": "Cần lưu trạng thái?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Cần báo Telegram?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cần lưu trạng thái?": {
+      "main": [
+        [
+          {
+            "node": "Lưu trạng thái nhóm",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Cần báo Telegram?": {
+      "main": [
+        [
+          {
+            "node": "Báo Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  }
+}

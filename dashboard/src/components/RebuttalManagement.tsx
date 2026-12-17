@@ -42,9 +42,9 @@ import {
   Rebuttal,
   Setting,
   NewsItem,
-  n8nFetch,
+  aiRequest,
+  pgRequest,
 } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/api/agent";
 import { toast } from "sonner";
 import ManualPost from "./ManualPost";
 
@@ -123,81 +123,23 @@ export const RebuttalManagement = ({
     }
   };
 
-  const extractUrl = (data: unknown): string | undefined => {
-    if (!data) return undefined;
-    const rawObj = Array.isArray(data) ? (data[0] as unknown) : data;
-    if (!rawObj || typeof rawObj !== "object") return undefined;
-    const obj = rawObj as Record<string, unknown>;
-    const keys = [
-      "post_url",
-      "postUrl",
-      "url",
-      "link",
-      "comment_url",
-      "commentUrl",
-      "permalink",
-      "permalink_url",
-    ];
-    for (const k of keys) {
-      const v = obj[k];
-      if (typeof v === "string" && v.startsWith("http")) return v;
-    }
-    return undefined;
-  };
-
+  // Duyệt bài: đánh dấu "published" trong kho bài phản bác. Hệ thống chưa tự đăng lên Fanpage.
   const handleApproveAndPost = async (id: string) => {
     setPostingIds((prev) => new Set(prev).add(id));
-    const url = `${getN8nWebhookBaseSync()}post-rebuttal`;
-    toast.info("Đang gửi lệnh đăng bài lên Fanpage qua n8n (tối đa 600s)...");
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 600000);
-
-    n8nFetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rebuttalId: id }),
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        clearTimeout(timeoutId);
-        if (res.ok) {
-          let postUrl: string | undefined;
-          try {
-            postUrl = extractUrl(await res.clone().json());
-          } catch {
-            // non-json response
-          }
-          setRebuttals((prev) =>
-            prev.map((r) =>
-              r.id === id
-                ? { ...r, status: "published", ...(postUrl ? { post_url: postUrl } : {}) }
-                : r
-            )
-          );
-          toast.success("Đã đăng bài thành công.");
-        } else {
-          setRebuttals((prev) =>
-            prev.map((r) => (r.id === id ? { ...r, status: "error" } : r))
-          );
-          toast.error("Webhook n8n phản hồi lỗi.");
-        }
-      })
-      .catch((err: Error) => {
-        clearTimeout(timeoutId);
-        if (err.name === "AbortError") {
-          toast.error("Yêu cầu quá hạn (600s). n8n có thể vẫn đang xử lý nền.");
-        } else {
-          toast.error("Không thể kết nối webhook n8n.");
-        }
-      })
-      .finally(() => {
-        setPostingIds((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
+    try {
+      const { error } = await rebuttalsService.updateRebuttal(id, { status: "published" });
+      if (error) throw error;
+      setRebuttals((prev) => prev.map((r) => (r.id === id ? { ...r, status: "published" } : r)));
+      toast.success("Đã duyệt bài phản bác. Sao chép nội dung để đăng lên Fanpage.");
+    } catch {
+      toast.error("Không cập nhật được trạng thái bài phản bác.");
+    } finally {
+      setPostingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
       });
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -248,71 +190,39 @@ export const RebuttalManagement = ({
     }
   };
 
-  const handleRunNow = async (type: "comment" | "rebuttal") => {
-    const base = getN8nWebhookBaseSync();
-    const url = type === "comment" ? `${base}run-comment` : `${base}run-rebuttal`;
-
-    toast.info(
-      `Đang kích hoạt luồng ${type === "comment" ? "bình luận tự động" : "biên soạn bài phản bác"}...`
-    );
+  const handleRunNow = async () => {
+    toast.info("AI đang biên soạn bài phản bác từ các tin tiêu cực gần nhất...");
     try {
-      await n8nFetch(url, { method: "GET" });
-      toast.success("Đã phát lệnh kích hoạt tới n8n.");
-      setTimeout(() => void fetchData(), 8000);
+      const res = await aiRequest<{ id?: string; title?: string; warning?: string }>("/rebuttals/daily", {
+        method: "POST",
+        body: "{}",
+      });
+      toast.success(res.title ? `Đã tạo bản nháp: ${res.title}` : "Đã tạo bản nháp bài phản bác.");
+      void fetchData();
     } catch (error) {
-      toast.error("Kích hoạt thất bại. Kiểm tra lại webhook trên n8n.");
-      console.error(error);
+      toast.error(`Không sinh được bài phản bác: ${error instanceof Error ? error.message : "lỗi"}`);
     }
   };
 
+  // Đánh dấu bài đã được cán bộ phản bác/bình luận (thủ công). Chưa có bình luận tự động lên Facebook.
   const handleCommentSingle = async (id: string) => {
     setCommentingIds((prev) => new Set(prev).add(id));
-    const url = `${getN8nWebhookBaseSync()}run-a-comment`;
-    toast.info("Đang gửi lệnh bình luận phản bác bài viết này (tối đa 600s)...");
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 600000);
-
-    n8nFetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ newsId: id }),
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        clearTimeout(timeoutId);
-        if (res.ok) {
-          let commentUrl: string | undefined;
-          try {
-            commentUrl = extractUrl(await res.clone().json());
-          } catch {
-            // non-json response
-          }
-          setComments((prev) =>
-            prev.map((c) =>
-              c.id === id ? { ...c, comment_status: commentUrl || "https://done" } : c
-            )
-          );
-          toast.success("Đã thực thi bình luận thành công.");
-        } else {
-          toast.error("Webhook n8n phản hồi lỗi.");
-        }
-      })
-      .catch((err: Error) => {
-        clearTimeout(timeoutId);
-        if (err.name === "AbortError") {
-          toast.error("Yêu cầu quá hạn (600s). n8n có thể vẫn đang xử lý nền.");
-        } else {
-          toast.error("Không thể kết nối webhook n8n.");
-        }
-      })
-      .finally(() => {
-        setCommentingIds((prev) => {
-          const next = new Set(prev);
-          next.delete(id);
-          return next;
-        });
+    try {
+      await pgRequest(`/api/news/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ comment_status: "done" }),
       });
+      setComments((prev) => prev.map((c) => (c.id === id ? { ...c, comment_status: "done" } : c)));
+      toast.success("Đã đánh dấu bài đã được phản bác.");
+    } catch (error) {
+      toast.error(`Không cập nhật được: ${error instanceof Error ? error.message : "lỗi"}`);
+    } finally {
+      setCommentingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -397,7 +307,7 @@ export const RebuttalManagement = ({
                 <span>Lịch Tự động Tác chiến</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Đồng bộ khung giờ chạy quy trình tự động trên n8n
+                Khung giờ lưu trong bảng cấu hình hệ thống
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -446,24 +356,15 @@ export const RebuttalManagement = ({
                 <span>Kích hoạt Tác chiến Tức thời</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Phát lệnh chạy ngay quy trình trên n8n không chờ lịch định kỳ
+                AI (LangGraph) biên soạn ngay bài phản bác từ các tin tiêu cực mới nhất
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5">
               <Button
                 variant="outline"
                 size="sm"
                 className="h-10 justify-start text-xs gap-2 tactile-press"
-                onClick={() => void handleRunNow("comment")}
-              >
-                <MessageSquare className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} />
-                <span>Chạy Auto Comment</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-10 justify-start text-xs gap-2 tactile-press"
-                onClick={() => void handleRunNow("rebuttal")}
+                onClick={() => void handleRunNow()}
               >
                 <FileText className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} />
                 <span>Sinh Bài Phản bác</span>
@@ -625,7 +526,7 @@ export const RebuttalManagement = ({
                               <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
                             )}
                             <span>
-                              {rebuttal.status === "error" ? "Đăng lại" : "Duyệt & Đăng"}
+                              {rebuttal.status === "error" ? "Duyệt lại" : "Duyệt bài"}
                             </span>
                           </Button>
                         )}
@@ -697,10 +598,13 @@ export const RebuttalManagement = ({
                       </TableCell>
                     </TableRow>,
                     ...items.map((item) => {
-                      const done =
-                        item.comment_status &&
+                      const done = Boolean(item.comment_status);
+                      const commentLink =
                         typeof item.comment_status === "string" &&
-                        item.comment_status.startsWith("http");
+                        item.comment_status.startsWith("http") &&
+                        item.comment_status !== "https://done"
+                          ? item.comment_status
+                          : "";
                       return (
                         <TableRow key={item.id}>
                           <TableCell className="text-xs font-mono text-muted-foreground tabular-nums">
@@ -736,7 +640,7 @@ export const RebuttalManagement = ({
                           <TableCell>
                             {done ? (
                               <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
-                                Đã bình luận
+                                Đã xử lý
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
@@ -745,7 +649,7 @@ export const RebuttalManagement = ({
                             )}
                           </TableCell>
                           <TableCell className="text-right">
-                            {done ? (
+                            {commentLink ? (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -753,7 +657,7 @@ export const RebuttalManagement = ({
                                 className="h-7 text-xs gap-1"
                               >
                                 <a
-                                  href={item.comment_status as string}
+                                  href={commentLink}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                 >
@@ -774,7 +678,7 @@ export const RebuttalManagement = ({
                                 ) : (
                                   <Send className="w-3 h-3" strokeWidth={1.75} />
                                 )}
-                                <span>Phản bác</span>
+                                <span>Đánh dấu đã xử lý</span>
                               </Button>
                             )}
                           </TableCell>

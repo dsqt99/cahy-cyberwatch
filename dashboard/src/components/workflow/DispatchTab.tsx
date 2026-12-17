@@ -6,8 +6,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { ChannelType, TrendPeriod, n8nFetch } from "@/lib/supabase";
-import { getN8nWebhookBaseSync } from "@/lib/api/agent";
+import { AI_API_URL, ChannelType, TrendPeriod, aiRequest, authFetch, pgRequest } from "@/lib/supabase";
+import NewsQueuePanel from "./NewsQueuePanel";
 
 interface ActionAuditEntry {
   id: string;
@@ -20,6 +20,8 @@ interface ActionAuditEntry {
   summary: string;
 }
 
+type CollectionTarget = "all" | "news" | "facebook" | "phandong" | "tiktok";
+
 interface DispatchTabProps {
   channel: ChannelType;
   isAdmin: boolean;
@@ -31,10 +33,11 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
   const [extractUrlInput, setExtractUrlInput] = useState("");
   const [extractedPreview, setExtractedPreview] = useState("");
   const [isExtracting, setIsExtracting] = useState(false);
-  const [collectionTarget, setCollectionTarget] = useState<"all" | "news" | "facebook" | "phandong">("all");
+  const [collectionTarget, setCollectionTarget] = useState<CollectionTarget>("all");
   const [reportPeriod, setReportPeriod] = useState<TrendPeriod>("day");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<ActionAuditEntry[]>([]);
+  const [queueRefresh, setQueueRefresh] = useState(0);
 
   const pushAudit = (entry: Omit<ActionAuditEntry, "id" | "time">): string => {
     const id = `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -51,30 +54,29 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
     setAuditLogs((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   };
 
-  const triggerWebhookAction = async (opts: {
+  // Runs an admin action on the backend (cahy_agent /api/agent/*, AI service /api/ai/*) with the session token.
+  const triggerAction = async (opts: {
     actionKey: string;
     title: string;
-    path: string;
-    method?: "GET" | "POST";
+    url: string;
     body?: Record<string, unknown>;
   }) => {
-    const base = getN8nWebhookBaseSync();
-    const fullUrl = `${base}${opts.path}`;
+    const fullUrl = opts.url;
     const auditId = pushAudit({
       workflowName: opts.title,
-      endpoint: `${opts.method || "POST"} /webhook/${opts.path}`,
+      endpoint: `POST ${opts.url.replace(/^https?:\/\/[^/]+/, "")}`,
       status: "running",
-      summary: "Đang gửi lệnh điều khiển tới máy chủ n8n...",
+      summary: "Đang gửi lệnh tới máy chủ...",
     });
     setBusyAction(opts.actionKey);
     const t0 = Date.now();
 
     try {
-      const res = await n8nFetch(fullUrl, {
-        method: opts.method || "POST",
-        headers: opts.method === "GET" ? undefined : { "Content-Type": "application/json" },
-        body: opts.method === "GET" ? undefined : JSON.stringify(opts.body || {}),
-        signal: AbortSignal.timeout(120000),
+      const res = await authFetch(fullUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(opts.body || {}),
+        signal: AbortSignal.timeout(300000),
       });
       const durationMs = Date.now() - t0;
       const rawText = await res.text();
@@ -87,7 +89,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
           durationMs,
           summary: `Thành công (${res.status}): ${shortBody}`,
         });
-        toast.success(`Đã thực thi workflow: ${opts.title}`);
+        toast.success(`Đã thực thi: ${opts.title}`);
       } else {
         updateAudit(auditId, {
           status: "error",
@@ -95,10 +97,10 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
           durationMs,
           summary: `HTTP ${res.status}: ${shortBody}`,
         });
-        toast.error(`n8n phản hồi mã ${res.status} cho ${opts.title}`);
+        toast.error(`Máy chủ phản hồi mã ${res.status} cho ${opts.title}`);
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : "Lỗi kết nối n8n";
+      const msg = error instanceof Error ? error.message : "Lỗi kết nối máy chủ";
       updateAudit(auditId, { status: "error", durationMs: Date.now() - t0, summary: msg });
       toast.error(`Không thể gọi workflow ${opts.title}: ${msg}`);
     } finally {
@@ -124,27 +126,26 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
     }
 
     setIsQueuingUrls(true);
-    const base = getN8nWebhookBaseSync();
     let okCount = 0;
     const t0 = Date.now();
     const auditId = pushAudit({
       workflowName: "Nạp hàng đợi thu thập URL",
-      endpoint: "POST /webhook/add-link-to-pending-queue",
+      endpoint: "POST /api/news-queue",
       status: "running",
       summary: `Đang nạp ${lines.length} URL...`,
     });
 
     try {
       for (const url of lines) {
-        const res = await n8nFetch(`${base}add-link-to-pending-queue`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url, channel }),
-        });
-        if (res.ok) okCount++;
+        try {
+          await pgRequest("/api/news-queue", { method: "POST", body: JSON.stringify({ url, channel }) });
+          okCount++;
+        } catch {
+          // counted as failed below
+        }
       }
 
-      const summary = `Đã nạp ${okCount}/${lines.length} đường dẫn vào hàng đợi xử lý n8n.`;
+      const summary = `Đã nạp ${okCount}/${lines.length} đường dẫn vào hàng đợi xử lý.`;
       updateAudit(auditId, {
         status: okCount > 0 ? "success" : "error",
         durationMs: Date.now() - t0,
@@ -163,6 +164,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
       toast.error("Lỗi khi nạp hàng đợi URL: " + msg);
     } finally {
       setIsQueuingUrls(false);
+      setQueueRefresh((n) => n + 1);
     }
   };
 
@@ -173,43 +175,27 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
     }
     setIsExtracting(true);
     setExtractedPreview("");
-    const base = getN8nWebhookBaseSync();
     const t0 = Date.now();
     const auditId = pushAudit({
       workflowName: "Bóc tách nội dung bài viết",
-      endpoint: "POST /webhook/get-post-content",
+      endpoint: "POST /api/ai/extract",
       status: "running",
       summary: extractUrlInput.trim(),
     });
 
     try {
-      const res = await n8nFetch(`${base}get-post-content`, {
+      const res = await aiRequest<{ content?: string; text?: string }>("/extract", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: extractUrlInput.trim(), link: extractUrlInput.trim() }),
+        body: JSON.stringify({ url: extractUrlInput.trim() }),
+        signal: AbortSignal.timeout(60000),
       });
-      const raw = await res.text();
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${raw}`);
-
-      let formatted = raw;
-      try {
-        const parsed = JSON.parse(raw) as unknown;
-        const first = Array.isArray(parsed)
-          ? (parsed[0] as Record<string, unknown>)
-          : (parsed as Record<string, unknown>);
-        formatted =
-          (typeof first?.content === "string" && first.content) ||
-          (typeof first?.text === "string" && first.text) ||
-          (typeof first?.summary === "string" && first.summary) ||
-          JSON.stringify(parsed, null, 2);
-      } catch {
-        // Keep raw text
-      }
+      const formatted = res.content || res.text || "";
+      if (!formatted.trim()) throw new Error("Không trích xuất được văn bản");
 
       setExtractedPreview(formatted);
       updateAudit(auditId, {
         status: "success",
-        httpCode: res.status,
+        httpCode: 200,
         durationMs: Date.now() - t0,
         summary: `Đã trích xuất (${formatted.length} ký tự)`,
       });
@@ -234,14 +220,14 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
                 <span>Nạp URL vào Hàng đợi Thu thập</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Gửi danh sách bài viết để tự động bóc tách và chụp bằng chứng.
+                Link báo điện tử được AI đọc, đánh giá, chụp bằng chứng và lưu vào danh sách bài viết sau khoảng 1 phút.
               </p>
             </div>
             <Textarea
               rows={3}
               value={batchUrlsText}
               onChange={(e) => setBatchUrlsText(e.target.value)}
-              placeholder={"https://www.facebook.com/share/p/...\nhttps://vnexpress.net/..."}
+              placeholder={"https://vnexpress.net/...\nhttps://baohungyen.vn/..."}
               className="font-mono text-xs bg-background/70"
             />
           </div>
@@ -275,7 +261,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               <span>Bóc tách Nhanh Nội dung Bài viết</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Kiểm tra trực tiếp workflow <code className="font-mono text-foreground">get-post-content</code> trên n8n.
+              Trích xuất văn bản bài viết qua dịch vụ AI (<code className="font-mono text-foreground">/api/ai/extract</code>).
             </p>
           </div>
           <div className="space-y-3">
@@ -305,6 +291,8 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
         </div>
       </div>
 
+      <NewsQueuePanel isAdmin={isAdmin} refreshKey={queueRefresh} />
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="surface-panel p-5 flex flex-col justify-between space-y-4">
           <div>
@@ -313,22 +301,23 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               <span>Quét Nguồn Chủ động</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Phát lệnh quét tức thời tới workflow thu thập nguồn trên n8n.
+              Chạy ngay workflow thu thập (02 Facebook, 04 Báo chí, 09 TikTok) không chờ lịch.
             </p>
           </div>
           <div className="space-y-2.5">
             <Select
               value={collectionTarget}
-              onValueChange={(v: "all" | "news" | "facebook" | "phandong") => setCollectionTarget(v)}
+              onValueChange={(v: CollectionTarget) => setCollectionTarget(v)}
             >
               <SelectTrigger className="h-9 text-xs bg-background">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Toàn bộ nguồn (Báo + FB)</SelectItem>
+                <SelectItem value="all">Toàn bộ nguồn (Báo + FB + TikTok)</SelectItem>
                 <SelectItem value="news">Báo điện tử</SelectItem>
                 <SelectItem value="facebook">Facebook ANTT</SelectItem>
                 <SelectItem value="phandong">Nguồn Phản động</SelectItem>
+                <SelectItem value="tiktok">TikTok</SelectItem>
               </SelectContent>
             </Select>
             <Button
@@ -336,11 +325,10 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               className="w-full h-9 text-xs gap-1.5 tactile-press"
               disabled={busyAction === "scan" || !isAdmin}
               onClick={() =>
-                void triggerWebhookAction({
+                void triggerAction({
                   actionKey: "scan",
                   title: `Quét nguồn (${collectionTarget})`,
-                  path: "trigger-collection",
-                  method: "POST",
+                  url: "/api/agent/trigger-collection",
                   body: { target: collectionTarget, channel },
                 })
               }
@@ -358,43 +346,26 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               <span>Tác chiến & Phản bác AI</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Điều khiển trực tiếp luồng Auto Comment và Sinh bài phản bác.
+              AI (LangGraph) soạn bài phản bác từ các tin tiêu cực mới nhất, lưu ở dạng bản nháp.
             </p>
           </div>
           <div className="space-y-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full h-9 justify-start text-xs gap-2 tactile-press"
-              disabled={busyAction === "run-comment" || !isAdmin}
-              onClick={() =>
-                void triggerWebhookAction({
-                  actionKey: "run-comment",
-                  title: "Chạy Auto Comment Phản bác",
-                  path: "run-comment",
-                  method: "GET",
-                })
-              }
-            >
-              <Play className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} />
-              <span>Auto Comment (run-comment)</span>
-            </Button>
+            
             <Button
               variant="outline"
               size="sm"
               className="w-full h-9 justify-start text-xs gap-2 tactile-press"
               disabled={busyAction === "run-rebuttal" || !isAdmin}
               onClick={() =>
-                void triggerWebhookAction({
+                void triggerAction({
                   actionKey: "run-rebuttal",
-                  title: "Sinh Bài Phản bác Tự động",
-                  path: "run-rebuttal",
-                  method: "GET",
+                  title: "Sinh Bài Phản bác Tự động (AI)",
+                  url: `${AI_API_URL}/rebuttals/daily`,
                 })
               }
             >
               <Sparkles className="w-3.5 h-3.5 text-primary" strokeWidth={1.75} />
-              <span>Sinh Bài Ngày (run-rebuttal)</span>
+              <span>Sinh bài phản bác ngày (AI)</span>
             </Button>
           </div>
         </div>
@@ -406,7 +377,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               <span>Tổng hợp Báo cáo Xu hướng</span>
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Yêu cầu n8n tổng hợp báo cáo AI lưu vào bảng{" "}
+              AI (LangGraph) tổng hợp số liệu cả kỳ và viết báo cáo, lưu vào bảng{" "}
               <code className="font-mono text-foreground">trend_reports</code>.
             </p>
           </div>
@@ -425,13 +396,12 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
               size="sm"
               variant="secondary"
               className="w-full h-9 text-xs gap-1.5 tactile-press"
-              disabled={busyAction === "trend"}
+              disabled={busyAction === "trend" || !isAdmin}
               onClick={() =>
-                void triggerWebhookAction({
+                void triggerAction({
                   actionKey: "trend",
                   title: `Tổng hợp Báo cáo (${reportPeriod} - ${channel})`,
-                  path: "run-trend-report",
-                  method: "POST",
+                  url: `${AI_API_URL}/trend-reports/generate`,
                   body: { period: reportPeriod, channel },
                 })
               }
@@ -447,7 +417,7 @@ const DispatchTab: React.FC<DispatchTabProps> = ({ channel, isAdmin }) => {
       <div className="surface-panel p-5 space-y-3">
         <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
           <Terminal className="w-4 h-4 text-primary" strokeWidth={1.75} />
-          <span>Nhật ký Điều hành & Phản hồi từ n8n</span>
+          <span>Nhật ký Điều hành & Phản hồi máy chủ</span>
         </h3>
         {auditLogs.length === 0 ? (
           <div className="text-xs text-muted-foreground py-6 text-center bg-muted/30 rounded-lg border border-dashed border-border">

@@ -11,6 +11,7 @@ const {
   stopSession,
   keepSessionWarm,
   stopAllSessions,
+  launchBrowser,
   acquire,
   release,
   pace,
@@ -21,7 +22,11 @@ const {
   assertNotBlocked,
   unblockProfile,
   getBlockedProfiles,
+  holdProfile,
+  releaseProfile,
+  getHeldProfiles,
 } = require('./sessions');
+const { NEWS_LOCATE_SCRIPT, newsPrepareScript } = require('./news-locate');
 
 const FB = {
   dir: 'facebook',
@@ -39,7 +44,8 @@ const FB = {
 const TYPES = {
   fb: FB,
   'fbpđ': FB,
-  news: { dir: 'news', selectors: ['body'], waitUntil: 'load' },
+  // locate: crop to headline + article paragraphs (news-locate.js); `body` is only the fallback
+  news: { dir: 'news', selectors: ['body'], waitUntil: 'load', locate: true },
   tiktok: {
     dir: 'tiktok',
     selectors: ['div[id="main-content-video_detail"]', 'body'],
@@ -117,6 +123,32 @@ async function resolveProfileId({ api, token, type, profileId, defaultProfile, a
   return '';
 }
 
+// Locate the article region, load its lazy images, then crop it out of a full-page shot
+// (or out of the viewport when the page is taller than foxprofile allows). Null = not found.
+async function shootArticle(call) {
+  const locate = async () => (await call('POST', '/page/evaluate', { script: NEWS_LOCATE_SCRIPT }).catch(() => ({}))).result;
+  const first = await locate();
+  if (!first?.ok) return null;
+  await call('POST', '/page/evaluate', { script: newsPrepareScript(first.y, first.h) }).catch(() => {});
+  await sleep(1500); // lazy images decode after the scroll pass
+  const r = await locate();
+  if (!r?.ok) return null;
+
+  const px = (v) => Math.max(0, Math.round(v * (r.d || 1)));
+  let shot, y = r.y, h = r.h;
+  try {
+    shot = await call('GET', '/page/screenshot', null, { full_page: true, format: 'json' });
+  } catch {
+    const sy = (await call('POST', '/page/evaluate', { script: `(scrollTo(0, ${Math.floor(r.y)}), scrollY)` })).result || 0;
+    await sleep(300);
+    shot = await call('GET', '/page/screenshot', null, { full_page: false, format: 'json' });
+    y = r.y - sy;
+    h = Math.min(r.h, r.vh - y);
+  }
+  const rect = { x: px(r.x), y: px(y), width: Math.max(1, px(r.w)), height: Math.max(1, px(h)) };
+  return { selector: 'news-article', rect, png: Buffer.from(shot.png_base64, 'base64') };
+}
+
 async function shoot({ api, token, type, body, keepAliveMs = 0 }) {
   const t = TYPES[type];
   const key = body.profile_id;
@@ -143,7 +175,7 @@ async function shoot({ api, token, type, body, keepAliveMs = 0 }) {
 
   let launched = false;
   try {
-    if (!warm) await call('POST', '/launch');
+    if (!warm) await launchBrowser(call, body.profile_id);
     launched = true;
 
     // launch answers 202 when the browser takes longer than foxprofile's wait; page calls then get 503 until it is up.
@@ -176,6 +208,15 @@ async function shoot({ api, token, type, body, keepAliveMs = 0 }) {
       }
     }
 
+    // News: crop to the article (headline, lead, paragraphs) instead of the whole site.
+    if (t.locate) {
+      const found = await shootArticle(call);
+      if (found) {
+        ok = true;
+        return found;
+      }
+    }
+
     let selector = null;
     for (const [i, sel] of t.selectors.entries()) {
       try {
@@ -188,9 +229,23 @@ async function shoot({ api, token, type, body, keepAliveMs = 0 }) {
     }
     if (!selector) throw new Error('no element matched: ' + t.selectors.join(' | '));
 
+    // Facebook may re-render after the wait: fall back to the next selectors instead of crashing on null.
+    const candidates = t.selectors.slice(t.selectors.indexOf(selector));
     const rectScript = `(() => {
-      const el = document.querySelector(${JSON.stringify(selector)});
+      const el = ${JSON.stringify(candidates)}.map((s) => document.querySelector(s)).find(Boolean);
+      if (!el) throw new Error('post element disappeared after load');
       el.scrollIntoView({ block: 'start' });
+      // Hide fixed/sticky bars (dialog titles, group headers, login banners) that now sit on top of the element.
+      const er = el.getBoundingClientRect();
+      for (const o of document.querySelectorAll('body *')) {
+        if (o.contains(el) || el.contains(o)) continue;
+        const pos = getComputedStyle(o).position;
+        if (pos !== 'fixed' && pos !== 'sticky') continue;
+        const b = o.getBoundingClientRect();
+        if (b.width && b.height && b.bottom > er.top && b.top < er.bottom && b.right > er.left && b.left < er.right) {
+          o.style.visibility = 'hidden';
+        }
+      }
       const r = el.getBoundingClientRect();
       return { x: r.left, y: r.top, sx: scrollX, sy: scrollY, w: r.width, h: r.height,
                vw: innerWidth, vh: innerHeight, d: devicePixelRatio };
@@ -231,10 +286,8 @@ async function shoot({ api, token, type, body, keepAliveMs = 0 }) {
 const isPermanent = (e) => e.noRetry || (e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429);
 
 // crop(pngBuffer, rect) -> pngBuffer; injected so this module runs outside Electron in tests.
-async function handle(
-  type,
-  body,
-  {
+async function handle(type, body, opts) {
+  const {
     api,
     token,
     screenshotDir,
@@ -245,8 +298,7 @@ async function handle(
     retries = 0,
     jitterMs = null,
     maxConcurrent = 0,
-  },
-) {
+  } = opts;
   if (!TYPES[type]) throw Object.assign(new Error(`unknown type: ${type}`), { status: 404 });
   if (!/^https?:\/\//i.test(String(body.url ?? ''))) {
     throw Object.assign(new Error('url must be http(s)'), { status: 400 });
@@ -254,6 +306,8 @@ async function handle(
 
   const allowAnonymous =
     body.allow_anonymous === true || String(body.allow_anonymous || '').toLowerCase() === 'true';
+  const fallbackAnonymous =
+    body.fallback_anonymous === true || String(body.fallback_anonymous || '').toLowerCase() === 'true';
   let profileId = body.profile_id || (allowAnonymous && TYPES[type].authWall ? 'fb-public-anon' : defaultProfile);
   if (!profileId && autoProfile) {
     profileId = await resolveProfileId({ api, token, type, profileId: '', defaultProfile });
@@ -305,6 +359,26 @@ async function handle(
   } catch (e) {
     stats.totalFailed++;
     recordJobEnd(tracker, 'error', { error: e.message });
+    if (
+      TYPES[type].authWall &&
+      !allowAnonymous &&
+      fallbackAnonymous &&
+      profileId !== 'fb-public-anon' &&
+      (e.status === 401 || e.status === 423)
+    ) {
+      const fallbackOut = await handle(
+        type,
+        { ...body, profile_id: 'fb-public-anon', allow_anonymous: true, fallback_anonymous: false },
+        opts,
+      );
+      fallbackOut[0] = {
+        ...fallbackOut[0],
+        fallback_used: true,
+        fallback_from: profileId,
+        fallback_reason: e.message,
+      };
+      return fallbackOut;
+    }
     throw e;
   }
 }
@@ -425,4 +499,7 @@ module.exports = {
   TYPES,
   unblockProfile,
   getBlockedProfiles,
+  holdProfile,
+  releaseProfile,
+  getHeldProfiles,
 };

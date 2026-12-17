@@ -32,16 +32,21 @@ Mở file `.env` và điền các giá trị thực tế:
 | `AUTH_TOKEN_SECRET` | Có | Chuỗi bí mật ký JWT (tạo bằng `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
 | `FOXPROFILE_API_TOKEN` | Có | Token nội bộ bảo vệ API FoxProfile |
 | `VNC_PASSWORD` | Có | Mật khẩu truy cập màn hình trình duyệt từ xa noVNC (`:6080`) |
-| `WEBHOOK_TOKEN` | Khuyến nghị | Token bảo vệ webhook `cahy_agent:5680` (header `x-cahy-token`) |
-| `OPENAI_API_KEY` | Có | API Key cho các workflow phân tích AI & Trợ lý chat |
+| `WEBHOOK_TOKEN` | Có | Token nội bộ (header `x-cahy-token`) bảo vệ webhook `cahy_agent:5680` và webhook "Chạy ngay" của workflow 02/04/09 (nút **Quét ngay**); `cahy_ai` cũng dùng để chụp ảnh link trong hàng đợi `news_queue` |
+| `NEWS_QUEUE_POLL_SECONDS` | Không | Chu kỳ (giây) `cahy_ai` lấy link chờ trong hàng đợi, mặc định `30`. `NEWS_QUEUE_ENABLED=false` để tắt tiến trình nền |
+| `N8N_EXECUTIONS_MAX_AGE_HOURS` / `N8N_EXECUTIONS_MAX_COUNT` | Không | n8n tự xóa lịch sử chạy cũ hơn số giờ này (mặc định `168` = 7 ngày) hoặc vượt số lần chạy (mặc định `5000`). Workflow 04 không lưu dữ liệu các lần chạy thành công (mỗi lần tải ~250MB HTML), chỉ giữ lần lỗi |
+| `OPENAI_API_KEY` | Có | API Key cho model AI (workflow thu thập + dịch vụ `cahy_ai`: trợ lý chat, phản bác, báo cáo) |
+| `OPENAI_BASE_URL` / `OPENAI_MODEL` | Có | Endpoint tương thích OpenAI (OpenAI hoặc vLLM) và tên model |
+| `IMAGE_MODEL` / `IMAGE_SIZE` | Không | Model sinh ảnh minh họa bài phản bác (mặc định `dall-e-3`; vLLM dùng vd `z-image-turbo`) |
+| `LLM_DISABLE_THINKING` | Không | Tắt chế độ suy nghĩ của Qwen3 trên vLLM (mặc định tự bật khi không dùng api.openai.com) |
 | `N8N_API_KEY` | Sau khi cài n8n | Tạo trong n8n (`Settings -> n8n API`) để Dashboard đồng bộ trạng thái workflow |
 | `FB_CRAWL_PROFILE` | Có | Mặc định `fb-public-anon` (tạm ẩn danh); đổi sang `fb-hungyen-main` khi nick chính sẵn sàng |
 | `FB_ALLOW_ANONYMOUS` | Có | `true` khi chạy tạm ẩn danh; `false` khi dùng nick chính |
-| `FB_BATCH_LIMIT` | Có | Số nguồn FB mỗi giờ (mặc định `5` cho nick mới, tăng lên `10–15` sau 1–2 tuần) |
+| `FB_BATCH_LIMIT` | Có | Số trang FB quét mỗi giờ, tối đa `50`, khoảng 22 giây/trang (nick mới: `5`, tăng lên `10–15` sau 1–2 tuần; quét ẩn danh: đặt ≥ số trang để quét hết mỗi lượt) |
 
 ---
 
-## 3. Khởi chạy toàn bộ 6 Service Docker
+## 3. Khởi chạy toàn bộ 8 Service Docker
 
 ```bash
 docker compose up -d --build
@@ -58,6 +63,7 @@ Các cổng dịch vụ sau khi khởi động:
 - **n8n Studio (chỉ localhost / SSH tunnel):** `http://127.0.0.1:5678`
 - **FoxProfile Panel (admin):** `http://127.0.0.1:8010`
 - **noVNC xem màn hình trình duyệt (admin):** `http://127.0.0.1:6080/vnc.html`
+- **Dịch vụ AI `cahy_ai`** (LangGraph, không mở cổng ra ngoài): đi qua Dashboard tại `/api/ai/*`, tài liệu API `http://localhost:5690/api/ai/docs`
 
 > **Tài khoản đăng nhập Dashboard mặc định** (khởi tạo trong `stack/postgres/init-cahy-db.sql`):
 > - **Quản trị (`admin`):** `admin@cahy.gov.vn` / `CAHY@2026`
@@ -66,9 +72,9 @@ Các cổng dịch vụ sau khi khởi động:
 
 ---
 
-## 4. Import 8 Workflow vào n8n
+## 4. Import 6 Workflow vào n8n
 
-Mở n8n (`http://127.0.0.1:5678`), tạo tài khoản Owner lần đầu, sau đó import toàn bộ 8 workflow từ thư mục `stack/` (hoặc chạy trực tiếp bằng CLI trong container):
+Mở n8n (`http://127.0.0.1:5678`), tạo tài khoản Owner lần đầu, sau đó import 6 workflow trong thư mục `stack/` (hoặc chạy trực tiếp bằng CLI trong container):
 
 ```bash
 for f in /workflows/0*.json; do
@@ -76,15 +82,17 @@ for f in /workflows/0*.json; do
 done
 ```
 
-Danh sách 8 workflow:
-1. `01_HeThong_Auth_Va_DieuKhien.json` — Auth & điều khiển từ Dashboard (**Active**)
-2. `02_ThuThap_Facebook_ANTT_PhanDong.json` — Thu thập bài viết Facebook (ANTT & Phản động)
-3. `03_BangChung_ChupAnh_Facebook_UuTien.json` — Chụp ảnh bằng chứng bài viết Facebook
-4. `04_ThuThap_BaoChi_ANTT.json` — Thu thập báo chí điện tử
-5. `05_BaoCao_XuHuong_DinhKy.json` — Tổng hợp báo cáo xu hướng định kỳ
-6. `06_TacChien_PhanBac_Va_HangDoi.json` — Tác chiến phản bác AI & hàng đợi (**Active**)
-7. `07_TroLy_AI_PhanTich_Chat.json` — Trợ lý AI phân tích & lịch sử chat (**Active**)
-8. `08_Nuoi_Phien_Facebook_TuDong.json` — Nuôi phiên Facebook tự động hàng ngày (an toàn, chỉ đọc)
+Danh sách 6 workflow:
+1. `02_ThuThap_Facebook_ANTT_PhanDong.json` — Thu thập bài viết Facebook (ANTT & Phản động)
+2. `03_BangChung_ChupAnh_Facebook_UuTien.json` — Chụp ảnh bằng chứng bài viết Facebook
+3. `04_ThuThap_BaoChi_ANTT.json` — Thu thập báo chí điện tử
+4. `05_BaoCao_XuHuong_DinhKy.json` — Tổng hợp báo cáo xu hướng định kỳ
+5. `08_Nuoi_Phien_Facebook_TuDong.json` — Nuôi phiên Facebook tự động (an toàn, chỉ đọc): 4 lượt/ngày lúc 08:40, 11:40, 16:40, 20:40 (trễ ngẫu nhiên 0–6 phút), mỗi lượt 3–5 phút cuộn bảng tin rồi đọc 2 trang/nhóm ngẫu nhiên trong danh sách theo dõi. Không like, không tham gia nhóm. Lịch sử từng lượt lưu ở bảng `fb_warmup_log`
+6. `09_ThuThap_TikTok_ANTT.json` — Thu thập video TikTok (ẩn danh)
+
+Workflow 02, 04, 09 có thêm webhook nội bộ `cahy-run-facebook` / `cahy-run-news` / `cahy-run-tiktok` cho nút **Quét ngay** (agent gọi kèm `WEBHOOK_TOKEN`; sai token thì workflow dừng ngay).
+
+> Workflow 01 (Auth & điều khiển), 06 (Phản bác AI) và 07 (Trợ lý chat) **đã bỏ**, thay bằng dịch vụ `cahy_ai` và API của `postgres_api` / `cahy_agent` (đăng nhập `/api/auth/login`, trợ lý chat `/api/ai/chat`, phản bác `/api/ai/rebuttals/*`, hàng đợi link `/api/news-queue` + `/api/ai/news-queue`, bóc tách `/api/ai/extract`, quét ngay `/api/agent/trigger-collection`). Hệ thống đang chạy bản cũ có 3 workflow này thì xóa chúng trong n8n.
 
 Sau khi import:
 - Vào **Settings -> n8n API** tạo API Key và dán vào `N8N_API_KEY` trong `.env`, rồi chạy `docker compose up -d cahy_agent` để Dashboard điều khiển được n8n.
@@ -145,7 +153,7 @@ cat cahy_cyberwatch.sql | docker exec -i cahy_n8n_postgres psql -U postgres -d c
 - **Kích hoạt Langfuse Tracing cho Chatbot (tùy chọn):**
   1. Nếu gắn domain cho Langfuse, cập nhật `LANGFUSE_NEXTAUTH_URL=https://langfuse.yourdomain.com` trong `.env` và trỏ reverse proxy HTTPS về `http://127.0.0.1:3000`, sau đó `docker compose up -d langfuse`.
   2. Truy cập Langfuse (`http://127.0.0.1:3000` hoặc domain vừa gắn) → đăng ký tài khoản → tạo Project → **Settings -> API Keys -> Create new API keys**.
-  3. Dán `LANGFUSE_PUBLIC_KEY=pk-lf-...` và `LANGFUSE_SECRET_KEY=sk-lf-...` vào `.env`, rồi chạy `docker compose up -d n8n` để Trợ lý AI tự động đẩy trace mỗi lượt hỏi đáp về Langfuse.
+  3. Dán `LANGFUSE_PUBLIC_KEY=pk-lf-...` và `LANGFUSE_SECRET_KEY=sk-lf-...` vào `.env`, rồi chạy `docker compose up -d cahy_ai n8n` để Trợ lý AI tự động đẩy trace mỗi lượt hỏi đáp về Langfuse.
 - **Các lệnh thường dùng:**
   ```bash
   docker compose up -d --build               # Cập nhật & build lại toàn bộ

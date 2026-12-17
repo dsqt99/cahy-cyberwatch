@@ -106,6 +106,16 @@ CREATE TABLE IF NOT EXISTS settings (
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
+INSERT INTO settings (key_name, setting_value, description)
+VALUES
+  ('fb_crawl_mode', 'anonymous', 'Chế độ quét Facebook hiện tại: anonymous | real'),
+  ('fb_crawl_profile', 'fb-hungyen-main', 'Tên profile FoxProfile thật dùng khi fb_crawl_mode = real'),
+  ('fb_warmup_ready', 'false', 'Cờ tự động chuyển sang true khi đủ số lượt warmup liên tiếp thành công'),
+  ('fb_warmup_min_runs', '6', 'Số lượt warmup liên tiếp thành công cần thiết trước khi tự bật chế độ nick thật'),
+  ('fb_fallback_anonymous', 'true', 'Tự động fallback sang fb-public-anon cho Fanpage công khai nếu nick thật bị 401/423'),
+  ('fb_real_batch_limit', '8', 'Số nguồn FB quét mỗi lượt khi chạy chế độ nick thật')
+ON CONFLICT (key_name) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   title TEXT NOT NULL,
@@ -183,6 +193,12 @@ CREATE TABLE IF NOT EXISTS news_queue (
   error_message TEXT
 );
 
+-- Worker columns (cahy_ai news_queue worker also adds them on startup for existing databases)
+ALTER TABLE news_queue ADD COLUMN IF NOT EXISTS channel TEXT DEFAULT 'ANTT';
+ALTER TABLE news_queue ADD COLUMN IF NOT EXISTS attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE news_queue ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
+ALTER TABLE news_queue ADD COLUMN IF NOT EXISTS news_id UUID;
+
 CREATE INDEX IF NOT EXISTS idx_news_queue_status ON news_queue(status, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS rebuttals (
@@ -213,6 +229,18 @@ CREATE TABLE IF NOT EXISTS trend_reports (
 
 CREATE INDEX IF NOT EXISTS idx_trend_reports_lookup ON trend_reports(channel, period, period_start DESC);
 
+-- AI analyst chat memory (cahy_ai service, per user and session). cahy_ai also creates it on start.
+CREATE TABLE IF NOT EXISTS ai_chat_messages (
+  id BIGSERIAL PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ai_chat_session ON ai_chat_messages(session_id, id);
+CREATE INDEX IF NOT EXISTS idx_ai_chat_user ON ai_chat_messages(user_id, id DESC);
+
 CREATE TABLE IF NOT EXISTS reports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID,
@@ -223,6 +251,24 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- One row per Facebook session warm-up run (workflow 08); agent logs are lost when its container is recreated
+CREATE TABLE IF NOT EXISTS fb_warmup_log (
+  id BIGSERIAL PRIMARY KEY,
+  profile_id TEXT NOT NULL,
+  ok BOOLEAN NOT NULL,
+  trigger_mode TEXT,
+  started_at TIMESTAMPTZ,
+  finished_at TIMESTAMPTZ,
+  duration_ms INT,
+  scrolls INT,
+  see_more_clicks INT,
+  pages_visited JSONB NOT NULL DEFAULT '[]'::jsonb,
+  final_url TEXT,
+  error TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_fb_warmup_log_created ON fb_warmup_log(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS news_articles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

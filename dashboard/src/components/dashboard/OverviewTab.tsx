@@ -179,7 +179,7 @@ const OverviewTab: React.FC<OverviewTabProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             {timeRange !== "month" && (
               <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onSetTimeRange("month")}>
-                30 ngày qua
+                Tháng báo cáo
               </Button>
             )}
             {timeRange !== "all" && (
