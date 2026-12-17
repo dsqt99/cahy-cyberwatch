@@ -124,3 +124,72 @@ def test_require_admin_or_service(monkeypatch):
         assert admin_user.id == "admin-1" and admin_user.role == "admin"
     finally:
         get_settings.cache_clear()
+
+
+def test_emit_langfuse_trace_noop_and_payload(monkeypatch):
+    import asyncio
+    import base64
+
+    import httpx
+
+    from app.config import get_settings
+    from app.tracing import emit_langfuse_trace, utc_now_iso
+
+    monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)
+    get_settings.cache_clear()
+    try:
+        disabled = get_settings()
+        assert disabled.langfuse_configured is False
+        sent_noop = asyncio.run(
+            emit_langfuse_trace(
+                disabled,
+                name="noop-test",
+                input_data={"q": "hi"},
+                output_data={"a": "ok"},
+                start_time=utc_now_iso(),
+                end_time=utc_now_iso(),
+            )
+        )
+        assert sent_noop is False
+
+        monkeypatch.setenv("LANGFUSE_BASE_URL", "http://langfuse:3000/")
+        monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-test")
+        monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-secret")
+        get_settings.cache_clear()
+        enabled = get_settings()
+        assert enabled.langfuse_configured is True
+
+        captured = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured["url"] = str(request.url)
+            captured["auth"] = request.headers.get("authorization")
+            captured["body"] = json.loads(request.content.decode("utf-8"))
+            return httpx.Response(207, json={"successes": []})
+
+        sent = asyncio.run(
+            emit_langfuse_trace(
+                enabled,
+                name="cahy-cyberwatch-rag-chat",
+                input_data={"query": "ANTT"},
+                output_data={"answer": "OK"},
+                start_time="2026-12-17T13:00:00+00:00",
+                end_time="2026-12-17T13:00:01+00:00",
+                session_id="sess-1",
+                user_id="admin@cahy.gov.vn",
+                tags=["cahy-cyberwatch", "ANTT"],
+                transport=httpx.MockTransport(handler),
+            )
+        )
+        assert sent is True
+        assert captured["url"] == "http://langfuse:3000/api/public/ingestion"
+        expected_auth = "Basic " + base64.b64encode(b"pk-lf-test:sk-lf-secret").decode("ascii")
+        assert captured["auth"] == expected_auth
+        batch = captured["body"]["batch"]
+        assert [item["type"] for item in batch] == ["trace-create", "generation-create"]
+        assert batch[0]["body"]["sessionId"] == "sess-1"
+        assert batch[0]["body"]["userId"] == "admin@cahy.gov.vn"
+        assert batch[1]["body"]["traceId"] == batch[0]["body"]["id"]
+    finally:
+        get_settings.cache_clear()

@@ -29,6 +29,7 @@ from .graphs.trend import build_trend_graph, normalize_trend_input
 from .llm import LLMUnavailable, generate_image, make_chat_model, message_text
 from .news_queue import QueueWorker
 from .tools import make_tools
+from .tracing import emit_langfuse_trace, utc_now_iso
 
 log = logging.getLogger("cahy_ai")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -82,7 +83,14 @@ def model_or_none(**kwargs: Any):
 @app.get("/api/ai/health")
 async def health() -> dict:
     s = get_settings()
-    return {"ok": True, "service": "cahy_ai", "model": s.llm_model, "llm_configured": s.llm_configured, "image_model": s.image_model}
+    return {
+        "ok": True,
+        "service": "cahy_ai",
+        "model": s.llm_model,
+        "llm_configured": s.llm_configured,
+        "image_model": s.image_model,
+        "langfuse_configured": s.langfuse_configured,
+    }
 
 
 # ------------------------------------------------------------------ chat
@@ -120,11 +128,15 @@ async def chat(body: ChatRequest, request: Request, user: User = Depends(current
             yield _line("", "end")
             return
         answer = ""
+        tools_used: list[str] = []
+        trace_error: str | None = None
+        trace_start = utc_now_iso()
         try:
             history = await repo.chat_history(session_id, user.id, limit=12)
             graph = build_chat_graph(model, make_tools(repo, channel))
             async for event in run_chat(graph, chat_messages(channel, history, question, settings.tz)):
                 if event.kind == "tool":
+                    tools_used.append(event.text)
                     yield _line(f"Calling {event.text}")
                 elif event.kind == "token":
                     yield _line(event.text)
@@ -132,6 +144,7 @@ async def chat(body: ChatRequest, request: Request, user: User = Depends(current
                     answer = event.text
         except Exception as exc:  # the stream already started: report inside it
             log.exception("chat failed")
+            trace_error = str(exc)
             answer = answer or f"**Lỗi truy vấn AI:** {exc}"
             yield _line(f"\n\n{answer}" if not answer.startswith("**Lỗi") else answer)
         if answer:
@@ -139,6 +152,20 @@ async def chat(body: ChatRequest, request: Request, user: User = Depends(current
                 await repo.save_chat_turn(session_id, user.id, question, answer)
             except Exception:
                 log.exception("could not save chat turn")
+        await emit_langfuse_trace(
+            settings,
+            name="cahy-cyberwatch-rag-chat",
+            input_data={"query": question, "channel": channel},
+            output_data={"answer": answer},
+            start_time=trace_start,
+            end_time=utc_now_iso(),
+            session_id=session_id,
+            user_id=user.email or user.id,
+            model=settings.llm_model,
+            tags=["cahy-cyberwatch", channel],
+            metadata={"channel": channel, "tools": tools_used, "error": trace_error},
+            error=trace_error,
+        )
         yield _line("", "end")
 
     return StreamingResponse(
@@ -204,19 +231,58 @@ class RebuttalRequest(BaseModel):
 
 
 @app.post("/api/ai/rebuttals/generate")
-async def generate_rebuttals(body: RebuttalRequest, _: User = Depends(require_admin)) -> dict:
+async def generate_rebuttals(body: RebuttalRequest, user: User = Depends(require_admin)) -> dict:
     source_text = "\n\n".join(s for s in [*body.summaries, body.content, body.text] if s and s.strip()).strip()
     if not source_text:
         return {"ok": True, "rebuttals": [], "engine": "none"}
+    settings = get_settings()
+    trace_start = utc_now_iso()
     model = model_or_none(temperature=0.6, max_tokens=3000)
     if model is None:
-        return {"ok": True, "rebuttals": fallback_rebuttals(source_text), "engine": "template"}
+        rebuttals = fallback_rebuttals(source_text)
+        await emit_langfuse_trace(
+            settings,
+            name="cahy-rebuttal-generate",
+            input_data={"text_length": len(source_text)},
+            output_data={"rebuttals": rebuttals, "engine": "template"},
+            start_time=trace_start,
+            end_time=utc_now_iso(),
+            user_id=user.email or user.id,
+            model=settings.llm_model,
+            tags=["cahy-cyberwatch", "rebuttal", "template"],
+        )
+        return {"ok": True, "rebuttals": rebuttals, "engine": "template"}
     try:
         state = await build_rebuttal_graph(model).ainvoke({"source_text": source_text})
-        return {"ok": True, "rebuttals": state["rebuttals"], "analysis": state.get("analysis") or {}, "engine": "langgraph"}
+        res = {"ok": True, "rebuttals": state["rebuttals"], "analysis": state.get("analysis") or {}, "engine": "langgraph"}
+        await emit_langfuse_trace(
+            settings,
+            name="cahy-rebuttal-generate",
+            input_data={"source_text": source_text[:4000]},
+            output_data={"rebuttals": state["rebuttals"], "analysis": state.get("analysis") or {}},
+            start_time=trace_start,
+            end_time=utc_now_iso(),
+            user_id=user.email or user.id,
+            model=settings.llm_model,
+            tags=["cahy-cyberwatch", "rebuttal", "langgraph"],
+        )
+        return res
     except Exception as exc:
         log.exception("rebuttal graph failed")
-        return {"ok": True, "rebuttals": fallback_rebuttals(source_text), "engine": "template", "warning": str(exc)}
+        rebuttals = fallback_rebuttals(source_text)
+        await emit_langfuse_trace(
+            settings,
+            name="cahy-rebuttal-generate",
+            input_data={"source_text": source_text[:4000]},
+            output_data={"rebuttals": rebuttals, "engine": "template"},
+            start_time=trace_start,
+            end_time=utc_now_iso(),
+            user_id=user.email or user.id,
+            model=settings.llm_model,
+            tags=["cahy-cyberwatch", "rebuttal", "fallback"],
+            error=str(exc),
+        )
+        return {"ok": True, "rebuttals": rebuttals, "engine": "template", "warning": str(exc)}
 
 
 class ImageRequest(BaseModel):
@@ -315,11 +381,25 @@ class TrendRequest(BaseModel):
 
 
 @app.post("/api/ai/trend-reports/generate")
-async def generate_trend_report(body: TrendRequest, request: Request, _: User = Depends(require_admin_or_service)) -> dict:
+async def generate_trend_report(body: TrendRequest, request: Request, user: User = Depends(require_admin_or_service)) -> dict:
     settings = get_settings()
+    trace_start = utc_now_iso()
     period, channel = normalize_trend_input(body.period, body.channel)
     graph = build_trend_graph(repo_of(request), model_or_none(temperature=0.3, max_tokens=3500), settings.tz)
     state = await graph.ainvoke({"period": period, "channel": channel})
+    await emit_langfuse_trace(
+        settings,
+        name="cahy-trend-report",
+        input_data={"period": period, "channel": channel},
+        output_data={"reportId": state.get("report_id"), "stats": state["stats"]},
+        start_time=trace_start,
+        end_time=utc_now_iso(),
+        user_id=user.email or user.id,
+        model=settings.llm_model,
+        tags=["cahy-cyberwatch", "trend-report", period, channel],
+        metadata={"warning": state.get("error")},
+        error=state.get("error"),
+    )
     return {
         "ok": True,
         "reportId": state.get("report_id"),

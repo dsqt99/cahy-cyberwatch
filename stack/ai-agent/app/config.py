@@ -34,6 +34,9 @@ class Settings:
     queue_enabled: bool = True
     queue_poll_seconds: float = 30.0
     queue_batch: int = 3
+    langfuse_base_url: str = "http://langfuse:3000"
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
 
     @property
     def dsn(self) -> str:
@@ -45,6 +48,10 @@ class Settings:
     @property
     def llm_configured(self) -> bool:
         return bool(self.llm_api_key and self.llm_model)
+
+    @property
+    def langfuse_configured(self) -> bool:
+        return bool(self.langfuse_base_url and self.langfuse_public_key and self.langfuse_secret_key)
 
 
 @lru_cache
@@ -74,4 +81,7 @@ def get_settings() -> Settings:
         queue_enabled=_bool(os.getenv("NEWS_QUEUE_ENABLED"), True),
         queue_poll_seconds=max(5.0, float(os.getenv("NEWS_QUEUE_POLL_SECONDS", "30"))),
         queue_batch=max(1, min(10, int(os.getenv("NEWS_QUEUE_BATCH", "3")))),
+        langfuse_base_url=(os.getenv("LANGFUSE_BASE_URL") or "http://langfuse:3000").rstrip("/"),
+        langfuse_public_key=os.getenv("LANGFUSE_PUBLIC_KEY", "").strip(),
+        langfuse_secret_key=os.getenv("LANGFUSE_SECRET_KEY", "").strip(),
     )
